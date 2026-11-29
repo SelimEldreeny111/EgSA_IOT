@@ -1,0 +1,53 @@
+{
+  "commit": "e508c6f99175f3d14823e44dd336cdadb9e1b8c6",
+  "branch": "feature/2026-11-08-flashing-test-manual",
+  "files": [
+    {
+      "path": "Documentation/FlashingAndTesting/.gitignore",
+      "method": "exact source copy",
+      "sha256": "9cc5a0048c2f7c0601f94953f3c8f03274c9f4dd165f4eaa7c4f6f66ba1b4be2"
+    },
+    {
+      "path": "Documentation/FlashingAndTesting/README.md",
+      "method": "exact source copy",
+      "sha256": "eb4c860c4140c91bddf4c655f0def9f21fc2bd3dc027db82ff51d6c501193164"
+    },
+    {
+      "path": "Documentation/FlashingAndTesting/VERIFICATION.md",
+      "method": "exact source copy",
+      "sha256": "06d0cdd1d5ac1c695a36f8829d559100b51b6159014f9106087581d4db88693e"
+    },
+    {
+      "path": "Documentation/FlashingAndTesting/WIOT_STM32_Flashing_and_Test_Manual_V1.0.docx",
+      "method": "exact source copy",
+      "sha256": "afc737b79713a841d9eb244f824472f6b0e2d5493c07b89d0b7f8a0a1c7c5ebb"
+    },
+    {
+      "path": "Documentation/FlashingAndTesting/WIOT_STM32_Flashing_and_Test_Manual_V1.0.md",
+      "method": "exact source copy",
+      "sha256": "6ecc899686f33a649fa487cdbb103a9102623df8e4881c1d94e491a0a71a6228"
+    },
+    {
+      "path": "Documentation/FlashingAndTesting/build_manual.py",
+      "method": "exact source copy",
+      "sha256": "6346aa5f97cdbc02ca9f3312d30b514cd6779d3e39ca11aced3b136ecaac6a27"
+    },
+    {
+      "path": "Node/IoT_Node_Encrypted/README.md",
+      "method": "exact source copy",
+      "sha256": "0d0fecf1d5153ebc07c0a2a3056afdbd6fbd9f9ad4f67b6df5fa366822af4e92"
+    },
+    {
+      "path": "README.md",
+      "method": "exact source copy",
+      "sha256": "aea4635b7eaf9b61d9c18c2881d696262df5470f840b6483a75f4ae7035ecc62"
+    }
+  ],
+  "protected_files_unchanged": {
+    "D:\\WorkSpace\\EgSA\\R&D_WS\\IOT\\IOT\\WIOT\\WIOT_Final_PowerModes_20261001\\Node\\IoT_Node_Encrypted\\src\\config\\AppConfig.h": "831700aa82cccf2ab8128de12be37cf1bc5056112b9dd9155717de465b108123",
+    "D:\\WorkSpace\\EgSA\\R&D_WS\\IOT\\IOT\\WIOT\\WIOT_Final_PowerModes_20261001\\Node\\IoT_Node_Encrypted\\src\\config\\AppConfig.cpp": "8b2057e80134ee0ac81b4763c56fdeb0ec3e2ad0cc8b1c544b4dbcff558a9748",
+    "D:\\WorkSpace\\EgSA\\R&D_WS\\IOT\\IOT\\WIOT\\WIOT_Final_PowerModes_20261001\\Node\\IoT_Node_Encrypted\\src\\config\\AppSecrets.h": "db062121caffdcf1cc8fbf9a36a96789e750007048c96b8247169ae7bb3ebf28",
+    "D:\\WorkSpace\\EgSA\\R&D_WS\\IOT\\IOT\\WIOT\\WIOT_Final_PowerModes_20261001\\Documentation\\NodeSoftwareDesign\\WIOT_STM32_Node_Software_Design_V1.0.docx": "7f6165ff5e99b743f3075e2763f2f74a3e8d14adc2fab689b039db6f2af89575"
+  },
+  "backup": "D:\\WorkSpace\\EgSA\\R&D_WS\\IOT\\IOT\\WIOT\\WIOT_Final_PowerModes_20261001\\backups\\before_flashing_manual_20261108_125824"
+}

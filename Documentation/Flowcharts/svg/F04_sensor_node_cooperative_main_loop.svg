@@ -1,0 +1,160 @@
+<svg width="888pt" height="665pt"
+ viewBox="0.00 0.00 888.00 665.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(12.96 651.81)">
+<title>F04</title>
+<!-- a&#45;&gt;b -->
+<g id="edge1" class="edge">
+<title>a&#45;&gt;b</title>
+<path fill="none" stroke="#587083" stroke-width="1.15" d="M372.22,-586.58C372.22,-583.49 372.22,-580.29 372.22,-577.1"/>
+<polygon fill="#587083" stroke="#587083" stroke-width="1.15" points="374.74,-577.13 372.22,-569.93 369.7,-577.13 374.74,-577.13"/>
+</g>
+<!-- b&#45;&gt;c -->
+<g id="edge2" class="edge">
+<title>b&#45;&gt;c</title>
+<path fill="none" stroke="#587083" stroke-width="1.15" d="M372.22,-515.62C372.22,-512.53 372.22,-509.33 372.22,-506.14"/>
+<polygon fill="#587083" stroke="#587083" stroke-width="1.15" points="374.74,-506.17 372.22,-498.97 369.7,-506.17 374.74,-506.17"/>
+</g>
+<!-- c&#45;&gt;d -->
+<g id="edge3" class="edge">
+<title>c&#45;&gt;d</title>
+<path fill="none" stroke="#587083" stroke-width="1.15" d="M372.22,-444.51C372.22,-441.47 372.22,-438.28 372.22,-435.01"/>
+<polygon fill="#587083" stroke="#587083" stroke-width="1.15" points="374.74,-435.13 372.22,-427.93 369.7,-435.13 374.74,-435.13"/>
+</g>
+<!-- d&#45;&gt;e -->
+<g id="edge4" class="edge">
+<title>d&#45;&gt;e</title>
+<path fill="none" stroke="#587083" stroke-width="1.15" d="M313.68,-332.49C283.65,-311.7 247.69,-286.81 220.08,-267.7"/>
+<polygon fill="#587083" stroke="#587083" stroke-width="1.15" points="221.67,-265.74 214.32,-263.71 218.8,-269.88 221.67,-265.74"/>
+<text xml:space="preserve" text-anchor="middle" x="319.85" y="-299.75" font-family="Arial" font-size="14.00" fill="#405c70">Allowed / yes</text>
+</g>
+<!-- d&#45;&gt;h -->
+<g id="edge8" class="edge">
+<title>d&#45;&gt;h</title>
+<path fill="none" stroke="#587083" stroke-width="1.15" d="M431.36,-332.49C454.49,-316.64 481.11,-298.4 504.81,-282.16"/>
+<polygon fill="#587083" stroke="#587083" stroke-width="1.15" points="506.12,-284.32 510.63,-278.17 503.27,-280.16 506.12,-284.32"/>
+<text xml:space="preserve" text-anchor="middle" x="485.78" y="-299.75" font-family="Arial" font-size="14.00" fill="#405c70">No</text>
+</g>
+<!-- e&#45;&gt;f -->
+<g id="edge5" class="edge">
+<title>e&#45;&gt;f</title>
+<path fill="none" stroke="#587083" stroke-width="1.15" d="M176.22,-209.85C176.22,-195.06 176.22,-176.1 176.22,-159.35"/>
+<polygon fill="#587083" stroke="#587083" stroke-width="1.15" points="178.74,-159.77 176.22,-152.57 173.7,-159.77 178.74,-159.77"/>
+</g>
+<!-- f&#45;&gt;g -->
+<g id="edge6" class="edge">
+<title>f&#45;&gt;g</title>
+<path fill="none" stroke="#587083" stroke-width="1.15" d="M176.22,-85.37C176.22,-77.49 176.22,-69.01 176.22,-61.02"/>
+<polygon fill="#587083" stroke="#587083" stroke-width="1.15" points="178.74,-61.21 176.22,-54.01 173.7,-61.21 178.74,-61.21"/>
+<text xml:space="preserve" text-anchor="middle" x="187.47" y="-63.41" font-family="Arial" font-size="14.00" fill="#405c70">Yes</text>
+</g>
+<!-- f&#45;&gt;h -->
+<g id="edge7" class="edge">
+<title>f&#45;&gt;h</title>
+<path fill="none" stroke="#8195a4" stroke-width="1.15" stroke-dasharray="5,2" d="M242.83,-138.81C301.41,-156.08 387.92,-181.59 457.3,-202.04"/>
+<polygon fill="#8195a4" stroke="#8195a4" stroke-width="1.15" points="456.38,-204.4 464,-204.02 457.81,-199.57 456.38,-204.4"/>
+<text xml:space="preserve" text-anchor="middle" x="382.78" y="-162.08" font-family="Arial" font-size="14.00" fill="#405c70">Not yet</text>
+</g>
+<!-- g&#45;&gt;h -->
+<g id="edge9" class="edge">
+<title>g&#45;&gt;h</title>
+<path fill="none" stroke="#8195a4" stroke-width="1.15" stroke-dasharray="5,2" d="M256.56,-52.48C306.48,-68.33 361.22,-85.71 361.22,-85.71 361.22,-85.71 436.22,-150.63 436.22,-150.63 436.22,-150.63 468.19,-170.84 500.9,-191.52"/>
+<polygon fill="#8195a4" stroke="#8195a4" stroke-width="1.15" points="499.42,-193.56 506.85,-195.28 502.11,-189.3 499.42,-193.56"/>
+</g>
+<!-- h&#45;&gt;i -->
+<g id="edge10" class="edge">
+<title>h&#45;&gt;i</title>
+<path fill="none" stroke="#587083" stroke-width="1.15" d="M564.59,-185.06C563.4,-174.36 562.16,-163.29 561.05,-153.36"/>
+<polygon fill="#587083" stroke="#587083" stroke-width="1.15" points="563.56,-153.2 560.26,-146.32 558.56,-153.76 563.56,-153.2"/>
+<text xml:space="preserve" text-anchor="middle" x="574.58" y="-162.08" font-family="Arial" font-size="14.00" fill="#405c70">Yes</text>
+</g>
+<!-- h&#45;&gt;j -->
+<g id="edge11" class="edge">
+<title>h&#45;&gt;j</title>
+<path fill="none" stroke="#587083" stroke-width="1.15" d="M622.64,-194.23C650.16,-172.64 678.22,-150.63 678.22,-150.63 678.22,-150.63 678.22,-85.71 678.22,-85.71 678.22,-85.71 674.94,-73.66 671.35,-60.48"/>
+<polygon fill="#587083" stroke="#587083" stroke-width="1.15" points="673.88,-60.19 669.56,-53.91 669.02,-61.52 673.88,-60.19"/>
+<text xml:space="preserve" text-anchor="middle" x="686.85" y="-112.75" font-family="Arial" font-size="14.00" fill="#405c70">No</text>
+</g>
+<!-- i&#45;&gt;j -->
+<g id="edge12" class="edge">
+<title>i&#45;&gt;j</title>
+<path fill="none" stroke="#587083" stroke-width="1.15" d="M586.75,-91.81C598.94,-81.34 613.19,-69.1 626,-58.09"/>
+<polygon fill="#587083" stroke="#587083" stroke-width="1.15" points="627.41,-60.2 631.23,-53.6 624.13,-56.38 627.41,-60.2"/>
+</g>
+<!-- j&#45;&gt;a -->
+<g id="edge13" class="edge">
+<title>j&#45;&gt;a</title>
+<path fill="none" stroke="#8195a4" stroke-width="1.15" stroke-dasharray="5,2" d="M691.3,-52.27C742.47,-96.76 843.22,-184.38 843.22,-184.38 843.22,-184.38 843.22,-288.3 843.22,-288.3 843.22,-288.3 502.22,-567.89 502.22,-567.89 502.22,-567.89 481.05,-575.05 455.79,-583.6"/>
+<polygon fill="#8195a4" stroke="#8195a4" stroke-width="1.15" points="455.13,-581.16 449.11,-585.86 456.74,-585.94 455.13,-581.16"/>
+<text xml:space="preserve" text-anchor="middle" x="831.67" y="-368.59" font-family="Arial" font-size="14.00" fill="#405c70">Next pass</text>
+</g>
+<!-- a -->
+<g id="node1" class="node">
+<title>a</title>
+<path fill="#173e5b" stroke="#173e5b" stroke-width="1.05" d="M474.95,-638.85C474.95,-638.85 269.48,-638.85 269.48,-638.85 263.48,-638.85 257.48,-632.85 257.48,-626.85 257.48,-626.85 257.48,-598.89 257.48,-598.89 257.48,-592.89 263.48,-586.89 269.48,-586.89 269.48,-586.89 474.95,-586.89 474.95,-586.89 480.95,-586.89 486.95,-592.89 486.95,-598.89 486.95,-598.89 486.95,-626.85 486.95,-626.85 486.95,-632.85 480.95,-638.85 474.95,-638.85"/>
+<text xml:space="preserve" text-anchor="middle" x="372.22" y="-616.22" font-family="Arial" font-size="17.00" fill="white">Loop progress checkpoint</text>
+<text xml:space="preserve" text-anchor="middle" x="372.22" y="-596.72" font-family="Arial" font-size="17.00" fill="white">Remote idle gate if selected</text>
+</g>
+<!-- b -->
+<g id="node2" class="node">
+<title>b</title>
+<path fill="#eaf2f8" stroke="#91a9bc" stroke-width="1.05" d="M480.95,-567.89C480.95,-567.89 263.48,-567.89 263.48,-567.89 257.48,-567.89 251.48,-561.89 251.48,-555.89 251.48,-555.89 251.48,-527.93 251.48,-527.93 251.48,-521.93 257.48,-515.93 263.48,-515.93 263.48,-515.93 480.95,-515.93 480.95,-515.93 486.95,-515.93 492.95,-521.93 492.95,-527.93 492.95,-527.93 492.95,-555.89 492.95,-555.89 492.95,-561.89 486.95,-567.89 480.95,-567.89"/>
+<text xml:space="preserve" text-anchor="middle" x="372.22" y="-545.26" font-family="Arial" font-size="17.00" fill="#163b55">Pump commands and replies</text>
+<text xml:space="preserve" text-anchor="middle" x="372.22" y="-525.76" font-family="Arial" font-size="17.00" fill="#163b55">MQTT or LoRa [F11 / F16]</text>
+</g>
+<!-- c -->
+<g id="node3" class="node">
+<title>c</title>
+<path fill="#eaf2f8" stroke="#91a9bc" stroke-width="1.05" d="M492.2,-496.93C492.2,-496.93 252.23,-496.93 252.23,-496.93 246.23,-496.93 240.23,-490.93 240.23,-484.93 240.23,-484.93 240.23,-456.97 240.23,-456.97 240.23,-450.97 246.23,-444.97 252.23,-444.97 252.23,-444.97 492.2,-444.97 492.2,-444.97 498.2,-444.97 504.2,-450.97 504.2,-456.97 504.2,-456.97 504.2,-484.93 504.2,-484.93 504.2,-490.93 498.2,-496.93 492.2,-496.93"/>
+<text xml:space="preserve" text-anchor="middle" x="372.22" y="-474.3" font-family="Arial" font-size="17.00" fill="#163b55">Advance flash state machine</text>
+<text xml:space="preserve" text-anchor="middle" x="372.22" y="-454.8" font-family="Arial" font-size="17.00" fill="#163b55">Check power / command priority</text>
+</g>
+<!-- d -->
+<g id="node4" class="node">
+<title>d</title>
+<polygon fill="#fff1d2" stroke="#c4a35e" stroke-width="1.05" points="372.22,-425.97 90.25,-374.01 372.22,-322.05 654.19,-374.01 372.22,-425.97"/>
+<text xml:space="preserve" text-anchor="middle" x="372.22" y="-377.36" font-family="Arial" font-size="17.00" fill="#513f12">Continue cycle or start sample?</text>
+<text xml:space="preserve" text-anchor="middle" x="372.22" y="-357.86" font-family="Arial" font-size="17.00" fill="#513f12">New cycle yields to overdue Status</text>
+</g>
+<!-- e -->
+<g id="node5" class="node">
+<title>e</title>
+<path fill="#eaf2f8" stroke="#91a9bc" stroke-width="1.05" d="M275.95,-262.32C275.95,-262.32 76.48,-262.32 76.48,-262.32 70.48,-262.32 64.48,-256.32 64.48,-250.32 64.48,-250.32 64.48,-222.36 64.48,-222.36 64.48,-216.36 70.48,-210.36 76.48,-210.36 76.48,-210.36 275.95,-210.36 275.95,-210.36 281.95,-210.36 287.95,-216.36 287.95,-222.36 287.95,-222.36 287.95,-250.32 287.95,-250.32 287.95,-256.32 281.95,-262.32 275.95,-262.32"/>
+<text xml:space="preserve" text-anchor="middle" x="176.22" y="-239.69" font-family="Arial" font-size="17.00" fill="#163b55">Poll one enabled sensor</text>
+<text xml:space="preserve" text-anchor="middle" x="176.22" y="-220.19" font-family="Arial" font-size="17.00" fill="#163b55">Finish all groups [F05&#45;F09]</text>
+</g>
+<!-- f -->
+<g id="node6" class="node">
+<title>f</title>
+<polygon fill="#fff1d2" stroke="#c4a35e" stroke-width="1.05" points="176.22,-150.63 0,-118.17 176.22,-85.71 352.44,-118.17 176.22,-150.63"/>
+<text xml:space="preserve" text-anchor="middle" x="176.22" y="-111.77" font-family="Arial" font-size="17.00" fill="#513f12">Complete snapshot?</text>
+</g>
+<!-- g -->
+<g id="node7" class="node">
+<title>g</title>
+<path fill="#eaf2f8" stroke="#91a9bc" stroke-width="1.05" d="M288.7,-51.96C288.7,-51.96 63.73,-51.96 63.73,-51.96 57.73,-51.96 51.73,-45.96 51.73,-39.96 51.73,-39.96 51.73,-12 51.73,-12 51.73,-6 57.73,0 63.73,0 63.73,0 288.7,0 288.7,0 294.7,0 300.7,-6 300.7,-12 300.7,-12 300.7,-39.96 300.7,-39.96 300.7,-45.96 294.7,-51.96 288.7,-51.96"/>
+<text xml:space="preserve" text-anchor="middle" x="176.22" y="-29.33" font-family="Arial" font-size="17.00" fill="#163b55">Queue canonical flash sample</text>
+<text xml:space="preserve" text-anchor="middle" x="176.22" y="-9.83" font-family="Arial" font-size="17.00" fill="#163b55">No half&#45;finished sensor cycle</text>
+</g>
+<!-- h -->
+<g id="node8" class="node">
+<title>h</title>
+<polygon fill="#fff1d2" stroke="#c4a35e" stroke-width="1.05" points="570.22,-288.3 306.25,-236.34 570.22,-184.38 834.19,-236.34 570.22,-288.3"/>
+<text xml:space="preserve" text-anchor="middle" x="570.22" y="-239.69" font-family="Arial" font-size="17.00" fill="#513f12">Routine transmit due and safe?</text>
+<text xml:space="preserve" text-anchor="middle" x="570.22" y="-220.19" font-family="Arial" font-size="17.00" fill="#513f12">No sensor / write / reply pending</text>
+</g>
+<!-- i -->
+<g id="node9" class="node">
+<title>i</title>
+<path fill="#eaf2f8" stroke="#91a9bc" stroke-width="1.05" d="M657.71,-144.15C657.71,-144.15 456.74,-144.15 456.74,-144.15 450.74,-144.15 444.74,-138.15 444.74,-132.15 444.74,-132.15 444.74,-104.19 444.74,-104.19 444.74,-98.19 450.74,-92.19 456.74,-92.19 456.74,-92.19 657.71,-92.19 657.71,-92.19 663.71,-92.19 669.71,-98.19 669.71,-104.19 669.71,-104.19 669.71,-132.15 669.71,-132.15 669.71,-138.15 663.71,-144.15 657.71,-144.15"/>
+<text xml:space="preserve" text-anchor="middle" x="557.22" y="-121.52" font-family="Arial" font-size="17.00" fill="#163b55">Publish latest stored Status</text>
+<text xml:space="preserve" text-anchor="middle" x="557.22" y="-102.02" font-family="Arial" font-size="17.00" fill="#163b55">Explicit live fallback [F10]</text>
+</g>
+<!-- j -->
+<g id="node10" class="node">
+<title>j</title>
+<path fill="#173e5b" stroke="#173e5b" stroke-width="1.05" d="M780.33,-51.96C780.33,-51.96 544.11,-51.96 544.11,-51.96 538.11,-51.96 532.11,-45.96 532.11,-39.96 532.11,-39.96 532.11,-12 532.11,-12 532.11,-6 538.11,0 544.11,0 544.11,0 780.33,0 780.33,0 786.33,0 792.33,-6 792.33,-12 792.33,-12 792.33,-39.96 792.33,-39.96 792.33,-45.96 786.33,-51.96 780.33,-51.96"/>
+<text xml:space="preserve" text-anchor="middle" x="662.22" y="-29.33" font-family="Arial" font-size="17.00" fill="white">Bulk packet last, at most one</text>
+<text xml:space="preserve" text-anchor="middle" x="662.22" y="-9.83" font-family="Arial" font-size="17.00" fill="white">Then power service / WDT / idle</text>
+</g>
+</g>
+</svg>

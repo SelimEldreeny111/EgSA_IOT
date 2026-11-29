@@ -1,0 +1,45 @@
+{
+  "baseline_commit": "24b538846340d4d59c495b16004dd818d46f5e5f",
+  "scope": "temporary test databases, mock MQTT, actual application source; no live service",
+  "server_probes": {
+    "company_B_receives_company_A_system_log": true,
+    "client_markup_broadcast_unchanged_to_other_company": true,
+    "distinct_company_names_share_database_path": true,
+    "telemetry_misclassified_when_company_contains_status": "Status",
+    "database_failure_still_emits_live_data_and_dispatches_commands": true,
+    "company_A_admin_can_replace_broker_connection_with_company_B": {
+      "http_status": 200,
+      "mock_subscribe_topics": ["EgSA/Audit_B/+/#"]
+    },
+    "unacked_old_rate_command_blocks_new_valve_request": {
+      "old_rate_request_id": 1001,
+      "new_valve_request_id": 1002,
+      "claims_at_successive_windows": [1001, 1001, 1001]
+    },
+    "nonfinite_flow_reaches_live_dashboard": true,
+    "mqtt_connected_true_after_subscribe_returns_error": true
+  },
+  "cookie_defaults_observed": {
+    "SESSION_COOKIE_SECURE": false,
+    "SESSION_COOKIE_HTTPONLY": true,
+    "SESSION_COOKIE_SAMESITE": null,
+    "MAX_CONTENT_LENGTH": null
+  },
+  "actual_rtc_host_probe": {
+    "boundary_quality": 3,
+    "next_quality": 1,
+    "next_day_liters": 1000,
+    "meaning": "Estimated becomes Valid although the current bucket retains estimated allocation"
+  },
+  "fresh_power_preprocessing": {
+    "total": 155,
+    "accepted": 15,
+    "intentionally_rejected": 140,
+    "passed": true
+  },
+  "limitations": [
+    "No executable XSS payload was run; harmless HTML propagation and the raw innerHTML sink were inspected.",
+    "Observations document current behavior, not completed fixes or a full penetration test.",
+    "Existing ARM build log and Doxygen outputs were reviewed, not regenerated in this validation turn."
+  ]
+}

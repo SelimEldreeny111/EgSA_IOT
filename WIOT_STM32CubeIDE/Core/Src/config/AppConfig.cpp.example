@@ -1,0 +1,33 @@
+#include "config/AppConfig.hpp"
+
+// Copy this file to AppConfig.cpp and replace the placeholder values locally.
+// AppConfig.cpp is intentionally ignored by Git because it contains secrets.
+// Company, region and node ID come from APP_MQTT_COMPANY, APP_MQTT_REGION and
+// APP_NODE_ID in AppConfig.hpp (or -D build options), exactly as in the
+// Arduino firmware, so every topic matches the server contract:
+//   uplink   wiot/<company>/<region>/<node>/status | /data
+//   downlink wiot/<company>/<region>/<node>/cmd    | wiot/<company>/<region>/broadcast
+
+namespace AppConfig
+{
+const Platform::GpioPin kLoraMd0Pin{LORA_MD0_GPIO_Port, LORA_MD0_Pin};
+const Platform::GpioPin kLoraMd1Pin{LORA_MD1_GPIO_Port, LORA_MD1_Pin};
+const Platform::GpioPin kLoraAuxPin{LORA_AUX_GPIO_Port, LORA_AUX_Pin};
+const Platform::GpioPin kRs485DirectionPin{RS485_DE_GPIO_Port, RS485_DE_Pin};
+const Platform::GpioPin kEspEnablePin{ESP_EN_GPIO_Port, ESP_EN_Pin};
+const Platform::GpioPin kEspResetPin{ESP_RST_GPIO_Port, ESP_RST_Pin};
+const Platform::GpioPin kSimResetPin{SIM_RST_GPIO_Port, SIM_RST_Pin}; // optional (weak default exists)
+}
+
+const char kWifiSsid[] = "YOUR_WIFI_SSID";
+const char kWifiPassword[] = "YOUR_WIFI_PASSWORD";
+// SIM800 GPRS (USE_SIM800 builds). Optional: config/NetworkDefaults.cpp holds
+// weak defaults, so older AppConfig.cpp copies without these lines still link.
+const char kApn[] = "YOUR_APN";
+const char kNetworkUser[] = "";
+const char kNetworkPassword[] = "";
+const char kMqttServer[] = "mqtt.example.com";
+const char kMqttClientId[] = "wiot-" APP_MQTT_COMPANY "-" APP_MQTT_REGION "-gw-" APP_MQTT_STRINGIFY(APP_NODE_ID);
+const char kMqttCompanyTopicPrefix[] = APP_MQTT_PREFIX;
+const char kMqttBroadcastTopic[] = APP_MQTT_PREFIX "/broadcast";
+const char kMqttGatewayCommandWildcardTopic[] = APP_MQTT_PREFIX "/+/cmd";
