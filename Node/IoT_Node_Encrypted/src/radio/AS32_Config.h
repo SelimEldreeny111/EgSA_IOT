@@ -122,7 +122,12 @@
 #endif
 
 #ifndef AS32_AIR_RATE_CODE
+#if defined(APP_LORA_ROUTING) && APP_LORA_ROUTING
+// Routing deployments: 4.8 kbps (design D13). Every module of a site must match.
+#define AS32_AIR_RATE_CODE AS32_AIR_RATE_4K8
+#else
 #define AS32_AIR_RATE_CODE AS32_AIR_RATE_2K4
+#endif
 #endif
 
 #ifndef AS32_TRANSMISSION_MODE

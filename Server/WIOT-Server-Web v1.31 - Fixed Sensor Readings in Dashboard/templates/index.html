@@ -33,6 +33,7 @@
             <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#LiveStatus" type="button" role="tab"><i class="bi bi-activity"></i> Live Status</button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#LiveGraphs" type="button" role="tab"><i class="bi bi-graph-up"></i> Live Graphs</button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#NodeLocation" type="button" role="tab"><i class="bi bi-geo-alt"></i> Node Location</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#Routing" type="button" role="tab" id="tab-btn-routing"><i class="bi bi-diagram-3"></i> Routing</button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#TabularData" type="button" role="tab" id="tab-btn-tabular"><i class="bi bi-table"></i> Historical DB</button></li>
 
             {% if role == 'admin' %}
@@ -435,6 +436,100 @@
                             <div class="card-header"><i class="bi bi-list-ul me-2"></i>Node Status</div>
                             <div class="card-body p-2" id="map-node-list" style="overflow-y:auto;">
                                 <div class="status-note small p-2">No nodes online yet.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ROUTING: routed LoRa network (Documentation/Routing/WIOT_ROUTING_DESIGN.md section 10) -->
+            <div class="tab-pane fade" id="Routing" role="tabpanel">
+                <div class="rt-kpis mb-3" aria-label="Routing health">
+                    <div class="metric-card"><i class="bi bi-broadcast-pin icon"></i><div class="label">Nodes online</div>
+                        <div class="value" id="rt-k-nodes">-</div><div class="status-sublabel" id="rt-k-nodes-sub"></div></div>
+                    <div class="metric-card"><i class="bi bi-router icon"></i><div class="label">Gateways online</div>
+                        <div class="value" id="rt-k-gateways">-</div><div class="status-sublabel" id="rt-k-gateways-sub"></div></div>
+                    <div class="metric-card"><i class="bi bi-diagram-2 icon"></i><div class="label">Average hops</div>
+                        <div class="value" id="rt-k-hops">-</div><div class="status-sublabel" id="rt-k-hops-sub"></div></div>
+                    <div class="metric-card"><i class="bi bi-check2-circle icon"></i><div class="label">Delivery ratio</div>
+                        <div class="value" id="rt-k-delivery">-</div><div class="status-sublabel" id="rt-k-delivery-sub"></div></div>
+                    <div class="metric-card"><i class="bi bi-arrow-left-right icon"></i><div class="label">Delivered, last hour</div>
+                        <div class="value" id="rt-k-delivered">-</div><div class="status-sublabel" id="rt-k-delivered-sub"></div></div>
+                    <div class="metric-card"><i class="bi bi-stack icon"></i><div class="label">Router queue</div>
+                        <div class="value" id="rt-k-queue">-</div><div class="status-sublabel" id="rt-k-queue-sub"></div></div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-xxl-8">
+                        <div class="card">
+                            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <span><i class="bi bi-diagram-3 me-2"></i>Network map <span class="status-note ms-2" id="rt-scope"></span></span>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="rt-live" id="rt-live"><span class="rt-live-dot"></span><span id="rt-live-label">Live</span></span>
+                                    <button class="btn btn-sm btn-outline-light" id="rt-pause" type="button"><i class="bi bi-pause-fill"></i> Pause</button>
+                                    <button class="btn btn-sm btn-outline-light" id="rt-replay" type="button"><i class="bi bi-clock-history"></i> Replay last hour</button>
+                                    <select id="rt-speed" class="form-select form-select-sm rt-speed" aria-label="Replay speed">
+                                        <option value="10">10×</option><option value="30" selected>30×</option><option value="60">60×</option>
+                                    </select>
+                                    <button class="btn btn-sm btn-outline-light" id="rt-refresh" type="button" title="Reload the network"><i class="bi bi-arrow-clockwise"></i></button>
+                                </div>
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="rt-replay-bar d-none" id="rt-replay-bar">
+                                    <div class="rt-replay-track"><div class="rt-replay-progress" id="rt-replay-progress"></div></div>
+                                    <span class="status-note" id="rt-replay-label"></span>
+                                    <button class="btn btn-sm btn-outline-light" id="rt-replay-stop" type="button">Back to live</button>
+                                </div>
+                                <div class="rt-map-scroll"><svg id="rt-map" class="rt-map" role="img" aria-label="Routed LoRa network map: gateways, routers and sensor nodes"></svg></div>
+                                <div class="status-note p-4 d-none" id="rt-empty">No routed devices yet. A gateway built with APP_LORA_ROUTING 1 publishes its topology every 5 minutes, and each node appears with its first STATUS report.</div>
+                                <div class="rt-legend-row">
+                                    <ul class="rt-legend" aria-label="Legend">
+                                        <li><svg viewBox="0 0 26 12" aria-hidden="true"><line class="rt-parent" x1="1" y1="6" x2="20" y2="6"/><path class="rt-arrow" d="M18 2l7 4-7 4z"/></svg>Parent link</li>
+                                        <li><svg viewBox="0 0 26 12" aria-hidden="true"><line class="rt-neighbour" x1="1" y1="6" x2="25" y2="6"/></svg>Gateway neighbour</li>
+                                        <li><span class="rt-sw t-data"></span>DATA / STATUS</li>
+                                        <li><span class="rt-sw t-ack"></span>ACK</li>
+                                        <li><span class="rt-sw t-cmd"></span>CMD and result</li>
+                                        <li><span class="rt-sw t-mqtt"></span>MQTT</li>
+                                        <li><svg viewBox="0 0 26 12" aria-hidden="true"><path class="rt-x bad" d="M9 2l8 8M17 2l-8 8"/></svg>Failed or dropped</li>
+                                        <li><span class="rt-sw state-late"></span>Late</li>
+                                        <li><span class="rt-sw state-silent"></span>Silent</li>
+                                        <li><span class="rt-sw state-orphaned"></span>No parent</li>
+                                    </ul>
+                                    <span class="status-note small" id="rt-skipped"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-xxl-4 d-flex flex-column gap-3">
+                        <div class="card">
+                            <div class="card-header"><i class="bi bi-search me-2"></i>Inspector</div>
+                            <div class="card-body" id="rt-inspector"><div class="status-note">Select a device on the map, an alarm or a traffic row.</div></div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header d-flex justify-content-between align-items-center"><span><i class="bi bi-broadcast me-2"></i>Frame on air</span><span id="rt-frame-chip"></span></div>
+                            <div class="card-body" id="rt-frame"><div class="status-note">Click a traffic row to see its routed frame field by field.</div></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="row g-3 mt-0">
+                    <div class="col-xxl-4">
+                        <div class="card">
+                            <div class="card-header d-flex justify-content-between align-items-center"><span><i class="bi bi-bell me-2"></i>Alarms</span><span class="badge rounded-pill text-bg-secondary" id="rt-alarm-count">0</span></div>
+                            <div class="card-body p-2 rt-alarms" id="rt-alarms"><div class="status-note p-2">No open alarms.</div></div>
+                        </div>
+                    </div>
+                    <div class="col-xxl-8">
+                        <div class="card">
+                            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <span><i class="bi bi-list-columns-reverse me-2"></i>Radio traffic at the gateways</span>
+                                <label class="form-check-label small"><input class="form-check-input me-1" type="checkbox" id="rt-filter-selected">Selected device only</label>
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="table-scroll-sm">
+                                    <table class="table table-wiot mb-0" id="rt-traffic-table">
+                                        <thead><tr><th>Time</th><th>Gateway</th><th>Event</th><th>Type</th><th>Origin</th><th>Seq</th><th>Via / next hop</th><th>Hops</th><th>Detail</th></tr></thead>
+                                        <tbody id="rt-traffic"><tr><td colspan="9" class="status-note">No radio events recorded yet.</td></tr></tbody>
+                                    </table>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -930,5 +1025,6 @@
 <script src="/static/js/safe_html.js?v=20261004-1"></script>
 <script src="/static/js/app.js?v=20261112-1"></script>
 <script src="/static/js/flash_archive.js?v=20261112-1"></script>
+<script src="/static/js/routing.js?v=20261130-1"></script>
 </body>
 </html>

@@ -40,11 +40,51 @@ def parse_topic(topic):
         if parts[3] != 'broadcast':
             raise ValueError('Unsupported regional broadcast topic')
         return company, region, 0, 'cmd'
-    if parts[4] not in ('data', 'status', 'cmd'):
+    if parts[4] not in ('data', 'status', 'cmd', 'cmd_result'):
         raise ValueError('Unsupported lowercase topic suffix')
     if not re.fullmatch(r'[1-9][0-9]{0,4}', parts[3]):
         raise ValueError('Invalid topic node ID')
-    return company, region, integer(parts[3], 1, 65535, 'Node ID'), ('telemetry' if parts[4] == 'data' else parts[4])
+    # A routed command reply (cmd_result) is the same Telemetry envelope as /data.
+    kind = 'telemetry' if parts[4] in ('data', 'cmd_result') else parts[4]
+    return company, region, integer(parts[3], 1, 65535, 'Node ID'), kind
+
+
+GATEWAY_TOPIC_KINDS = ('topology', 'traffic', 'status', 'presence')
+
+
+def is_gateway_topic(topic):
+    parts = topic.split('/') if isinstance(topic, str) else []
+    return len(parts) in (6, 7) and parts[0] == 'wiot' and parts[3] == 'gateway'
+
+
+def parse_gateway_command_topic(topic):
+    """Return (company, region, gateway, node) for wiot/company/region/gateway/<gw>/cmd/<node>."""
+    from region_topics import region_id
+    parts = topic.split('/') if isinstance(topic, str) and len(topic) <= 256 else []
+    if len(parts) != 7 or parts[0] != 'wiot' or parts[3] != 'gateway' or parts[5] != 'cmd':
+        raise ValueError('Expected wiot/company/region/gateway/<id>/cmd/<node>')
+    company, region = company_id(parts[1]), region_id(parts[2])
+    if not re.fullmatch(r'[1-9][0-9]{0,3}', parts[4]) or not re.fullmatch(r'[1-9][0-9]{0,3}', parts[6]):
+        raise ValueError('Invalid gateway or node ID')
+    return (company, region, integer(parts[4], 1, 1022, 'Gateway ID'),
+            integer(parts[6], 1, 1022, 'Node ID'))
+
+
+def parse_gateway_topic(topic):
+    """Return (company, region, gateway, kind) for wiot/company/region/gateway/<gw>/<kind>.
+
+    Gateway IDs are 10-bit routing addresses 1..1022 written without leading zeros.
+    """
+    from region_topics import region_id
+    if not isinstance(topic, str) or len(topic) > 256 or not is_gateway_topic(topic):
+        raise ValueError('Expected wiot/company/region/gateway/<id>/topology|traffic|status')
+    parts = topic.split('/')
+    company, region = company_id(parts[1]), region_id(parts[2])
+    if not re.fullmatch(r'[1-9][0-9]{0,3}', parts[4]):
+        raise ValueError('Invalid gateway ID')
+    if parts[5] not in GATEWAY_TOPIC_KINDS:
+        raise ValueError('Unsupported gateway topic suffix')
+    return company, region, integer(parts[4], 1, 1022, 'Gateway ID'), parts[5]
 
 
 def validate_message(message, topic_node):

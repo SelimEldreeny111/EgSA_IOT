@@ -65,7 +65,7 @@ PriorityPublishQueue<AppConfig::kCodecBufferSize, 4U> g_publishQueue;
 AsyncPublishResult g_asyncResult = AsyncPublishResult::None;
 bool g_modemOperationActive = false;
 bool g_commandHandledThisPass = false;
-bool sendCheckedMqttPayload(const char* topic, const uint8_t* payload, size_t length);
+bool sendCheckedMqttPayload(const char* topic, const uint8_t* payload, size_t length, bool retained = false);
 #if APP_ROLE == APP_ROLE_LORA_GATEWAY
 template<class T, size_t Count>
 struct Fifo {
@@ -222,8 +222,15 @@ void logMqttStateDetails(int state)
 /** @brief Validate gateway command-topic structure and extract node/broadcast routing. */
 bool parseGatewayNodeCommandTopic(const char* topic, uint16_t& topicNodeId, bool& isBroadcastTopic)
 {
+#if APP_LORA_ROUTING
+  // Routed sites: only this gateway's scoped topics, so two gateways never both
+  // transmit one command (design section 8). <prefix>/+/cmd is not subscribed.
+  return MqttTopicRouting::parseGatewayCommand(topic, WIOT_ACTIVE_TOPIC(kMqttCompanyTopicPrefix, prefix),
+      static_cast<uint16_t>(WIOT_ACTIVE_VALUE(APP_GATEWAY_ID, gatewayId)), topicNodeId, isBroadcastTopic);
+#else
   return MqttTopicRouting::parseCommand(topic, WIOT_ACTIVE_TOPIC(kMqttCompanyTopicPrefix, prefix),
                                         topicNodeId, isBroadcastTopic);
+#endif
 }
 #endif
 }
@@ -700,6 +707,19 @@ bool ensureMqttConnection()
 #if defined(USE_ESP8266)
   gatewayEspInput.resetSocket();
 #endif
+#if APP_LORA_ROUTING
+  // Retained Last Will on <prefix>/gateway/<gw>/presence (design section 8). Plain
+  // text: PubSubClient sends a will as a C string, so it cannot carry the encrypted
+  // heartbeat. GatewayApp publishes "online" (retained) after each connection.
+  char willTopic[160];
+  const int willLength = snprintf(willTopic, sizeof(willTopic), "%s/gateway/%u/presence",
+      WIOT_ACTIVE_TOPIC(kMqttCompanyTopicPrefix, prefix), static_cast<unsigned>(WIOT_ACTIVE_VALUE(APP_GATEWAY_ID, gatewayId)));
+  if (willLength <= 0 || static_cast<size_t>(willLength) >= sizeof(willTopic))
+  {
+    APP_LOG_ERROR("Gateway presence topic is too long");
+    return false;
+  }
+#endif
 #if APP_GATEWAY_MQTT_TLS
   const char* const username = WIOT_MQTT_USERNAME;
   const char* const password = WIOT_MQTT_PASSWORD;
@@ -713,10 +733,20 @@ bool ensureMqttConnection()
     APP_LOG_ERROR("Gateway MQTT broker does not match the configured credential host");
     return false;
   }
+#if APP_LORA_ROUTING
+  const bool mqttConnected = *username
+      ? mqtt.connect(gatewayClientId, username, password, willTopic, 0, true, "offline")
+      : mqtt.connect(gatewayClientId, willTopic, 0, true, "offline");
+#else
   const bool mqttConnected = *username ? mqtt.connect(gatewayClientId, username, password)
                                         : mqtt.connect(gatewayClientId);
+#endif
+#else
+#if APP_LORA_ROUTING
+  const bool mqttConnected = mqtt.connect(gatewayClientId, willTopic, 0, true, "offline");
 #else
   const bool mqttConnected = mqtt.connect(gatewayClientId);
+#endif
 #endif
 #else
   const bool mqttConnected = mqtt.connect(WIOT_ACTIVE_TOPIC(kMqttClientId, clientId));
@@ -765,8 +795,21 @@ bool ensureMqttConnection()
   g_lastReconnectAttemptMs = 0;
   g_mqttConnectFailureCount = 0;
 
-#if APP_ROLE == APP_ROLE_LORA_GATEWAY
+#if APP_ROLE == APP_ROLE_LORA_GATEWAY && APP_LORA_ROUTING
+  // <prefix>/gateway/<gw>/cmd/+ and <prefix>/gateway/<gw>/broadcast (design section 8).
+  char commandTopic[160];
+  char broadcastTopic[160];
+  const unsigned gatewayId = static_cast<unsigned>(WIOT_ACTIVE_VALUE(APP_GATEWAY_ID, gatewayId));
+  const int commandWritten = snprintf(commandTopic, sizeof(commandTopic), "%s/gateway/%u/cmd/+",
+      WIOT_ACTIVE_TOPIC(kMqttCompanyTopicPrefix, prefix), gatewayId);
+  const int broadcastWritten = snprintf(broadcastTopic, sizeof(broadcastTopic), "%s/gateway/%u/broadcast",
+      WIOT_ACTIVE_TOPIC(kMqttCompanyTopicPrefix, prefix), gatewayId);
+  const bool scopedTopicsValid = commandWritten > 0 && static_cast<size_t>(commandWritten) < sizeof(commandTopic) &&
+      broadcastWritten > 0 && static_cast<size_t>(broadcastWritten) < sizeof(broadcastTopic);
+#elif APP_ROLE == APP_ROLE_LORA_GATEWAY
   const char* const commandTopic = WIOT_ACTIVE_TOPIC(kMqttGatewayCommandWildcardTopic, gatewayCommands);
+  const char* const broadcastTopic = WIOT_ACTIVE_TOPIC(kMqttBroadcastTopic, broadcast);
+  constexpr bool scopedTopicsValid = true;
 #else
   const char* const commandTopic = WIOT_ACTIVE_TOPIC(kMqttCommandTopic, command);
 #endif
@@ -774,10 +817,10 @@ bool ensureMqttConnection()
   char receiptTopic[160];
   const int written = snprintf(receiptTopic, sizeof(receiptTopic), "%s/+/receipt",
       WIOT_ACTIVE_TOPIC(kMqttCompanyTopicPrefix, prefix));
-  const bool valid = written > 0 && static_cast<size_t>(written) < sizeof(receiptTopic);
+  const bool valid = scopedTopicsValid && written > 0 && static_cast<size_t>(written) < sizeof(receiptTopic);
   const bool subscriptionsSent = valid && mqtt.subscribe(commandTopic, 1) &&
       bufferedClient.finishPacket() &&
-      mqtt.subscribe(WIOT_ACTIVE_TOPIC(kMqttBroadcastTopic, broadcast), 1) &&
+      mqtt.subscribe(broadcastTopic, 1) &&
       bufferedClient.finishPacket() &&
       mqtt.subscribe(receiptTopic, 1) && bufferedClient.finishPacket();
 #else
@@ -806,7 +849,11 @@ bool ensureMqttConnection()
     APP_DEBUG_PRINT("Command subscription sent: ");
     APP_DEBUG_PRINTLN(commandTopic);
     APP_DEBUG_PRINT("Command subscription sent: ");
+#if APP_ROLE == APP_ROLE_LORA_GATEWAY
+    APP_DEBUG_PRINTLN(broadcastTopic);
+#else
     APP_DEBUG_PRINTLN(WIOT_ACTIVE_TOPIC(kMqttBroadcastTopic, broadcast));
+#endif
   }
 
 #if APP_ROLE == APP_ROLE_LORA_GATEWAY
@@ -912,11 +959,11 @@ bool checkNetworkStatus()
 
 namespace {
 /** @brief Validate both PubSubClient's buffer write and TinyGSM's modem result. */
-bool sendCheckedMqttPayload(const char* topic, const uint8_t* payload, size_t length)
+bool sendCheckedMqttPayload(const char* topic, const uint8_t* payload, size_t length, bool retained)
 {
   serviceHardwareWatchdog(WatchdogStage::MqttPublish);
   const uint32_t started = millis();
-  const bool queued = mqtt.publish(topic, payload, length);
+  const bool queued = mqtt.publish(topic, payload, length, retained);
   const bool flushed = bufferedClient.finishPacket();
   serviceHardwareWatchdog();
   APP_DEBUG_ONLY(logElapsedMs("MQTT driver send time", millis() - started));
@@ -945,7 +992,8 @@ void publishTelemetry()
   if (triggerAsyncPublish()) asyncPublishStep();
 }
 
-bool publishMqttPayload(const char* topic, const uint8_t* payload, size_t payloadLength)
+namespace {
+bool publishChecked(const char* topic, const uint8_t* payload, size_t payloadLength, bool retained)
 {
   if (!topic || !payload || !payloadLength || g_modemOperationActive) return false;
   if (!ensureMqttConnection()) return false;
@@ -955,9 +1003,20 @@ bool publishMqttPayload(const char* topic, const uint8_t* payload, size_t payloa
     if (g_publishQueue.hasReplies()) return false;
   }
   g_modemOperationActive = true;
-  const bool accepted = sendCheckedMqttPayload(topic, payload, payloadLength);
+  const bool accepted = sendCheckedMqttPayload(topic, payload, payloadLength, retained);
   g_modemOperationActive = false;
   return accepted;
+}
+}
+
+bool publishMqttPayload(const char* topic, const uint8_t* payload, size_t payloadLength)
+{
+  return publishChecked(topic, payload, payloadLength, false);
+}
+
+bool publishMqttPayloadRetained(const char* topic, const uint8_t* payload, size_t payloadLength)
+{
+  return publishChecked(topic, payload, payloadLength, true);
 }
 
 /** @brief Legacy async API now queues packets through PubSubClient/TinyGSM.

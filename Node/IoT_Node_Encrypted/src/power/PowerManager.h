@@ -58,4 +58,14 @@ uint32_t powerManagerWakeRemainingSeconds();
 // Last accepted WAKE ID retained in RAM; not durable replay protection.
 uint32_t powerManagerWakeRequestId();
 
+/** @brief True after a scheduled RTC wake from Standby: only then is the routing warm word valid. */
+bool powerManagerResumedFromScheduledStandby();
+/**
+ * @brief RTC backup register DR18, owned by the routed LoRa link (design 5.6): the
+ * parent and sequence counter a sleeping node keeps across Standby. The sleep
+ * handoff derives its duration from deadline - request instead of storing it here.
+ */
+uint32_t powerManagerRoutingWarmWord();
+void powerManagerSetRoutingWarmWord(uint32_t word);
+
 #endif

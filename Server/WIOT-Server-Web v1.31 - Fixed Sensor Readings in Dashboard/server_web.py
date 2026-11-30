@@ -1,4 +1,5 @@
-from region_topics import DEFAULT_REGION, region_id, command_topic, SUBSCRIPTIONS, migrate_region_storage
+from region_topics import (DEFAULT_REGION, region_id, command_topic, gateway_command_topic, SUBSCRIPTIONS,
+                           migrate_region_storage)
 import time
 import json
 import sqlite3
@@ -37,7 +38,9 @@ from flow_schema import (
 from mqtt_impl import MqttNodeClient
 from command_queue import CommandQueue
 from flash_archive import FlashArchive, FLASH_COMMANDS, HISTORY_ACK
-from input_validation import company_id, integer, parse_topic, validate_message, MAX_PROTO_BYTES
+from input_validation import (company_id, integer, parse_topic, validate_message, MAX_PROTO_BYTES,
+                              is_gateway_topic, parse_gateway_topic, parse_gateway_command_topic)
+from routing_store import RoutingStore
 from tenant_storage import database_path, storage_id, preflight as tenant_preflight
 
 MAIN_DB_FILE = 'iot_data.db'
@@ -119,6 +122,7 @@ logging.basicConfig(filename='system.log', level=logging.INFO, format='%(asctime
 mqtt_client = None
 _command_queue = None
 _flash_archive = None
+_routing_store = None
 _command_dispatch_lock = threading.RLock()
 
 
@@ -129,6 +133,119 @@ def flash_archive_store():
         if _flash_archive is None:
             _flash_archive = FlashArchive(os.path.join(os.path.dirname(__file__), 'flash_archive.db'))
         return _flash_archive
+
+
+ROUTING_DB_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'routing.db')
+
+
+def routing_store(create=True):
+    """Routed-LoRa network view (routing.db), created by the first gateway message.
+
+    With create=False a site that never received a gateway message gets None, so
+    command publishing never creates the database or depends on it.
+    """
+    global _routing_store
+    with _command_dispatch_lock:
+        if _routing_store is None:
+            if not create and not os.path.exists(ROUTING_DB_FILE):
+                return None
+            _routing_store = RoutingStore(ROUTING_DB_FILE)
+        return _routing_store
+
+
+def emit_routing(event, payload, company):
+    """Routing tab live events: the owning company room plus the supervisor room."""
+    socketio.emit(event, payload, room=company)
+    socketio.emit(event, payload, room=GLOBAL_ROOM)
+
+
+def emit_alarm_changes(company, region, changes):
+    raised, cleared = changes
+    if raised or cleared:
+        emit_routing('routing_alarm', {'company': company, 'region': region,
+                                       'raised': raised, 'cleared': cleared}, company)
+        for alarm in raised:
+            log_event(f"[ROUTING ALARM] {company}/{region} node={alarm['address']} {alarm['kind']}: "
+                      f"{alarm['detail']}", company=company)
+
+
+def command_targets(company, region, node, broadcast):
+    """MQTT topics for one command: [(topic, primary)] (design section 8).
+
+    A routed node gets its command through one gateway, chosen by the routing view.
+    A broadcast keeps the regional topic for direct-MQTT nodes and adds each gateway's
+    broadcast topic so every routed tree floods it once. Unknown nodes keep the
+    legacy topic, so sites without routing behave exactly as before.
+    """
+    store = routing_store(create=False)
+    if broadcast:
+        targets = [(command_topic(company, region, 0, True), True)]
+        try:
+            for gateway in (store.broadcast_gateways(company, region) if store else []):
+                targets.append((gateway_command_topic(company, region, gateway, broadcast=True), False))
+        except Exception as exc:  # the regional topic still goes out
+            log_event(f"[ROUTING] Broadcast gateways unavailable ({type(exc).__name__})", company=company)
+        return targets
+    try:
+        gateway, reason = store.command_gateway(company, region, node) if store else (None, 'no routing view')
+    except ValueError:
+        gateway, reason = None, 'not a routing address'   # e.g. node IDs above 1022 are never routed
+    except Exception as exc:  # never block a command on the monitoring database
+        log_event(f"[ROUTING] Gateway choice unavailable ({type(exc).__name__}); legacy topic used", company=company)
+        gateway, reason = None, 'routing view unavailable'
+    if gateway is None:
+        return [(command_topic(company, region, node, False), True)]
+    log_event(f"[ROUTING] Command for node {node} via gateway {gateway} ({reason})", company=company)
+    return [(gateway_command_topic(company, region, gateway, node), True)]
+
+
+def on_gateway_presence(topic, payload, retained=False):
+    """Plain-text gateway presence: retained "online", or the broker's Last Will "offline"."""
+    try:
+        company, region, gateway, kind = parse_gateway_topic(topic)
+        if kind != 'presence':
+            raise ValueError('Not a presence topic')
+        store = routing_store()
+        state = store.ingest_presence(company, region, gateway, payload)
+        log_event(f"[ROUTING] Gateway {gateway} {state}{' (retained)' if retained else ''}", company=company)
+        emit_routing('routing_update', {'company': company, 'region': region, 'reason': 'presence',
+                                        'gateway': gateway}, company)
+        emit_alarm_changes(company, region, store.evaluate(company, region))
+    except Exception as exc:
+        log_event(f"[ROUTING] Dropped {topic}: {type(exc).__name__}: {exc}")
+
+
+def on_gateway_plaintext(topic, plaintext):
+    """Gateway-scoped routed-LoRa topics: topology pages, traffic batches, heartbeat."""
+    if len(topic.split('/')) == 7:
+        # The server's own routed command, echoed by the broker: log it like a legacy command.
+        company, region, _gateway, node = parse_gateway_command_topic(topic)
+        on_mqtt_plaintext(f'wiot/{company}/{region}/{node}/cmd', plaintext)
+        return
+    company, region, gateway, kind = parse_gateway_topic(topic)
+    if kind == 'presence':
+        raise ValueError('Presence is plain text, not an encrypted frame')
+    store = routing_store()
+    if kind == 'topology':
+        msg = messages_pb2.Gateway_Topology()
+        msg.ParseFromString(plaintext)
+        if store.ingest_topology(company, region, gateway, msg):
+            emit_routing('routing_update', {'company': company, 'region': region, 'reason': 'topology',
+                                            'gateway': gateway}, company)
+    elif kind == 'traffic':
+        msg = messages_pb2.Gateway_Traffic()
+        msg.ParseFromString(plaintext)
+        records = store.ingest_traffic(company, region, gateway, msg)
+        if records:
+            emit_routing('routing_traffic', {'company': company, 'region': region, 'gateway': gateway,
+                                             'records': records}, company)
+    else:
+        msg = messages_pb2.Gateway_Status()
+        msg.ParseFromString(plaintext)
+        store.ingest_gateway_status(company, region, gateway, msg)
+        emit_routing('routing_update', {'company': company, 'region': region, 'reason': 'heartbeat',
+                                        'gateway': gateway}, company)
+    emit_alarm_changes(company, region, store.evaluate(company, region))
 
 
 def accept_flash_reply(company, region, node, msg):
@@ -143,7 +260,8 @@ def accept_flash_reply(company, region, node, msg):
         request_id, data = ack
         response = messages_pb2.CMD_Message(node_id=node, cmd_id=HISTORY_ACK,
             cmd_data=data, request_id=request_id)
-        mqtt_client.publish_plaintext(command_topic(company, region, node, False), response.SerializeToString())
+        for topic, _primary in command_targets(company, region, node, False):
+            mqtt_client.publish_plaintext(topic, response.SerializeToString())
     log_event(f'[FLASH] {company}/{region}/{node} reply persisted; history ACK={bool(ack)}', company=company)
 
 
@@ -172,7 +290,7 @@ def publish_command_intent(item, journal):
     msg = messages_pb2.CMD_Message(node_id=item['node_id'], cmd_id=item['cmd_id'],
         cmd_data=item['cmd_data'], request_id=item['request_id'])
     company, request_id, attempt = item['company'], item['request_id'], item['attempts']
-    topic = command_topic(company, item['region'], item['node_id'], item['broadcast'])
+    targets = command_targets(company, item['region'], item['node_id'], item['broadcast'])
 
     def broker_confirmed():
         # This runs on a bounded audit worker, never on the MQTT RX thread.
@@ -181,9 +299,12 @@ def publish_command_intent(item, journal):
             socketio.emit('command_event', {'company': company, 'request_id': request_id}, room=GLOBAL_ROOM)
 
     try:
-        frame = mqtt_client.publish_plaintext(topic, msg.SerializeToString(), on_complete=broker_confirmed)
-        if frame and frame.get('mqtt_mid') is not None:
-            journal.record_transport_mid(request_id, attempt, frame['mqtt_mid'])
+        payload = msg.SerializeToString()
+        for topic, primary in targets:
+            # The journal follows the primary publication; gateway fan-out copies are extra paths.
+            frame = mqtt_client.publish_plaintext(topic, payload, on_complete=broker_confirmed if primary else None)
+            if primary and frame and frame.get('mqtt_mid') is not None:
+                journal.record_transport_mid(request_id, attempt, frame['mqtt_mid'])
         log_event(f"[CMD] Submitted {item['cmd_type']} request={request_id} attempt={attempt}; awaiting node ACK",
                   company=company)
     except Exception as exc:
@@ -986,6 +1107,14 @@ def on_mqtt_status(msg: str):
 
 def on_mqtt_plaintext(topic: str, plaintext: bytes):
     """Handle successfully decrypted MQTT messages."""
+    if is_gateway_topic(topic):
+        try:
+            if not isinstance(plaintext, bytes) or not 0 < len(plaintext) <= MAX_PROTO_BYTES:
+                raise ValueError('Empty or oversized protobuf')
+            on_gateway_plaintext(topic, plaintext)
+        except Exception as exc:  # fail closed: one bad gateway message never stops ingestion
+            log_event(f"[ROUTING] Dropped {topic}: {type(exc).__name__}: {exc}")
+        return
     try:
         company, region, topic_node_id, topic_kind = parse_topic(topic)
         if not isinstance(plaintext, bytes) or not 0 < len(plaintext) <= MAX_PROTO_BYTES:
@@ -1059,6 +1188,15 @@ def on_mqtt_plaintext(topic: str, plaintext: bytes):
                 secondary_flow["snapshot"] if secondary_flow else None
             )
             emit_iot_message(payload, company)
+            if msg.HasField('routing'):
+                try:
+                    store = routing_store()
+                    store.ingest_status(company, region, msg.node_id, msg.routing, msg.battery_voltage)
+                    emit_routing('routing_update', {'company': company, 'region': region, 'reason': 'status',
+                                                    'node': msg.node_id}, company)
+                    emit_alarm_changes(company, region, store.evaluate(company, region))
+                except ValueError as exc:
+                    log_event(f"[ROUTING] Ignored routing block of node {msg.node_id}: {exc}")
             dispatch_queued_command(company, msg.node_id, region)
 
         elif topic_kind == 'telemetry':
@@ -1527,7 +1665,8 @@ def api_connect():
     
     mqtt_client = MqttNodeClient(
         broker_host=broker, broker_port=port, aes_key_16=aes_key,
-        client_id=client_id, subscribe_topics=topics, on_plaintext=on_mqtt_plaintext, on_status=on_mqtt_status
+        client_id=client_id, subscribe_topics=topics, on_plaintext=on_mqtt_plaintext, on_status=on_mqtt_status,
+        on_presence=on_gateway_presence
     )
     
     try:
@@ -1913,6 +2052,47 @@ def api_node_latest():
         'latest': latest_per_node,
         'history': history_rows,
     })
+
+
+def _routing_scope():
+    """Company/region of a Routing tab request, scoped like /api/node_latest."""
+    region = region_id(request.args.get('region', DEFAULT_REGION))
+    if session.get('username') in ('EgSA_Supervisor', 'Super_User'):
+        company = request.args.get('company', '').strip() or session.get('company') or 'Unknown'
+    else:
+        company = session.get('company') or 'Unknown'
+    return company_id(company), region
+
+
+@app.route('/api/routing/network', methods=['GET'])
+@login_required
+def api_routing_network():
+    """Routing tab: devices, parent and neighbour links, gateways, KPIs and open alarms."""
+    company, region = _routing_scope()
+    return jsonify(routing_store().snapshot(company, region))
+
+
+@app.route('/api/routing/traffic', methods=['GET'])
+@login_required
+def api_routing_traffic():
+    """Recent radio events at the gateways (oldest first), for the traffic list and replay."""
+    company, region = _routing_scope()
+    since = request.args.get('since_ms')
+    since_ms = integer(since, 0, 2**63 - 1, 'since_ms') if since else None
+    limit = integer(request.args.get('limit', '300'), 1, 5000, 'Limit')
+    return jsonify(company=company, region=region,
+                   records=routing_store().traffic(company, region, since_ms=since_ms, limit=limit))
+
+
+@app.route('/api/routing/node/<int:address>', methods=['GET'])
+@login_required
+def api_routing_node(address):
+    """Routing tab inspector for one device."""
+    company, region = _routing_scope()
+    detail = routing_store().node(company, region, integer(address, 1, 1022, 'Node'))
+    if detail is None:
+        return jsonify(success=False, error='Unknown routing device'), 404
+    return jsonify(detail)
 
 
 @app.route('/api/consumption', methods=['GET'])

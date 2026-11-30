@@ -84,6 +84,7 @@ class MqttNodeClient:
         on_plaintext: Optional[Callable[[str, bytes], None]] = None,
         on_status: Optional[Callable[[str], None]] = None,
         debug: bool = False,
+        on_presence: Optional[Callable[[str, bytes, bool], None]] = None,
     ):
         # Broker / framing settings injected from the GUI.
         self.broker_host = broker_host
@@ -93,6 +94,9 @@ class MqttNodeClient:
         self.on_plaintext = on_plaintext
         self.on_status = on_status
         self.debug = debug
+        # Plain-text gateway presence (retained "online", Last Will "offline"): an MQTT
+        # will is a C string on the gateway, so it is not an encrypted frame.
+        self.on_presence = on_presence
 
         # Lock is used because MQTT callbacks and GUI actions may touch counters concurrently.
         self._lock = threading.Lock()
@@ -513,6 +517,14 @@ class MqttNodeClient:
         - decrypt errors are also logged to RX
         """
         raw = msg.payload
+        if self.on_presence is not None and msg.topic.endswith('/presence'):
+            if 1 <= len(raw) <= 16:
+                try:
+                    self.on_presence(msg.topic, bytes(raw), bool(getattr(msg, 'retain', False)))
+                except Exception as exc:  # one bad presence message never stops the client
+                    if self.on_status:
+                        self.on_status(f'[MQTT] Presence handler failed: {type(exc).__name__}')
+            return
         if not 33 <= len(raw) <= 4129:
             if self.on_status:
                 self.on_status('[MQTT] Dropped empty/oversized encrypted frame')

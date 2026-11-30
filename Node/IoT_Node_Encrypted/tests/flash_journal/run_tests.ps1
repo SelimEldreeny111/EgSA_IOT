@@ -13,6 +13,13 @@ try {
     if($LASTEXITCODE -ne 0){throw 'Flash journal compile failed'}
     & (Join-Path $flashBuild 'journal.exe')
     if($LASTEXITCODE -ne 0){throw 'Flash journal tests failed'}
+    # Gateway flash outbox for routed sites (design 5.7).
+    & $flashCompiler '-std=c++14' '-Wall' '-Wextra' '-Werror' '-pedantic' `
+        (Join-Path $flashRoot 'src/storage/TelemetryJournal.cpp') (Join-Path $flashRoot 'src/storage/UplinkOutbox.cpp') `
+        (Join-Path $PSScriptRoot 'outbox_test.cpp') '-o' (Join-Path $flashBuild 'outbox.exe')
+    if($LASTEXITCODE -ne 0){throw 'Uplink outbox compile failed'}
+    & (Join-Path $flashBuild 'outbox.exe') | Select-Object -Last 1
+    if($LASTEXITCODE -ne 0){throw 'Uplink outbox tests failed'}
     $flashArgs=@('-std=c++14','-Wall','-Wextra','-Werror','-pedantic',
         '-I',(Join-Path $PSScriptRoot 'fakes'),'-include',(Join-Path $PSScriptRoot 'fakes/ArchiveConfig.h'),
         (Join-Path $flashRoot 'src/storage/S25Fl064l.cpp'),

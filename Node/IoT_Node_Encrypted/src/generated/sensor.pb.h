@@ -10,6 +10,31 @@
 #endif
 
 /* Struct definitions */
+typedef struct _Gateway_Delivery {
+    uint32_t node_id;
+    uint32_t request_id;
+    uint64_t fingerprint;
+    uint32_t wire_bytes;
+    uint32_t phase;
+} Gateway_Delivery;
+
+typedef struct _Routing_Node {
+    uint32_t role;
+    uint32_t parent;
+    uint32_t rank;
+    uint32_t gateway;
+    uint32_t neighbours;
+    uint32_t children;
+    uint32_t queue_peak;
+    uint32_t frames_sent;
+    uint32_t retries;
+    uint32_t transaction_failures;
+    uint32_t forwarded;
+    uint32_t dropped;
+    uint32_t parent_changes;
+    uint32_t duplicates;
+} Routing_Node;
+
 typedef struct _Gateway_Status {
     uint32_t gateway_id;
     uint64_t uptime_seconds;
@@ -24,15 +49,67 @@ typedef struct _Gateway_Status {
     uint32_t wdt_reset_count;
     uint32_t power_reset_count;
     bool lora_aux_high;
+    bool has_routing;
+    Routing_Node routing;
+    uint32_t outbox_pending;
+    uint32_t outbox_dropped;
 } Gateway_Status;
 
-typedef struct _Gateway_Delivery {
-    uint32_t node_id;
-    uint32_t request_id;
-    uint64_t fingerprint;
-    uint32_t wire_bytes;
-    uint32_t phase;
-} Gateway_Delivery;
+typedef struct _Routing_Neighbour {
+    uint32_t address;
+    uint32_t rank;
+    uint32_t parent;
+    bool active;
+    uint32_t heard_age_seconds;
+    uint32_t failures;
+    bool accepting;
+} Routing_Neighbour;
+
+typedef struct _Routing_Route {
+    uint32_t origin;
+    uint32_t next_hop;
+    bool direct;
+    bool sleepy;
+    uint32_t expires_in_seconds;
+} Routing_Route;
+
+typedef struct _Gateway_Topology {
+    uint32_t gateway_id;
+    uint32_t network_id;
+    uint64_t uptime_seconds;
+    uint32_t sequence;
+    uint32_t page;
+    uint32_t pages;
+    uint32_t air_rate_bps;
+    uint32_t hop_limit;
+    uint32_t beacon_interval_seconds;
+    uint32_t queue_depth;
+    uint32_t route_count;
+    bool has_health;
+    Routing_Node health;
+    pb_callback_t neighbours;
+    pb_callback_t routes;
+} Gateway_Topology;
+
+typedef struct _Routing_TrafficRecord {
+    uint32_t age_ms;
+    uint32_t kind;
+    uint32_t type;
+    uint32_t origin;
+    uint32_t sequence;
+    uint32_t peer;
+    uint32_t value;
+    uint32_t reason;
+    uint32_t target;
+} Routing_TrafficRecord;
+
+typedef struct _Gateway_Traffic {
+    uint32_t gateway_id;
+    uint64_t uptime_ms;
+    uint32_t batch_sequence;
+    uint32_t lost_records;
+    pb_callback_t records;
+} Gateway_Traffic;
 
 typedef struct _FlashLogInfo {
     uint32_t state;
@@ -128,6 +205,8 @@ typedef struct _Status_Message {
     bool sample_time_valid;
     bool stored_sample;
     bool live_fallback;
+    bool has_routing;
+    Routing_Node routing;
 } Status_Message;
 
 typedef struct _CMD_Message {
@@ -200,24 +279,55 @@ extern "C" {
 #endif
 
 /* Initializer values for message structs */
-#define Gateway_Status_init_default              {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+#define Gateway_Status_init_default              {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, Routing_Node_init_default, 0, 0}
 #define Gateway_Delivery_init_default            {0, 0, 0, 0, 0}
+#define Routing_Node_init_default                {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+#define Routing_Neighbour_init_default           {0, 0, 0, 0, 0, 0, 0}
+#define Routing_Route_init_default               {0, 0, 0, 0, 0}
+#define Gateway_Topology_init_default            {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, Routing_Node_init_default, {{NULL}, NULL}, {{NULL}, NULL}}
+#define Routing_TrafficRecord_init_default       {0, 0, 0, 0, 0, 0, 0, 0, 0}
+#define Gateway_Traffic_init_default             {0, 0, 0, 0, {{NULL}, NULL}}
 #define FlashLogInfo_init_default                {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 #define HistoryInfo_init_default                 {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 #define FlowReading_init_default                 {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
-#define Status_Message_init_default              {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, FlowReading_init_default, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+#define Status_Message_init_default              {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, FlowReading_init_default, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, Routing_Node_init_default}
 #define CMD_Message_init_default                 {0, 0, 0, 0}
 #define Telemetry_init_default                   {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, FlowReading_init_default, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, FlashLogInfo_init_default, false, HistoryInfo_init_default, 0, 0, 0, 0}
-#define Gateway_Status_init_zero                 {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+#define Gateway_Status_init_zero                 {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, Routing_Node_init_zero, 0, 0}
 #define Gateway_Delivery_init_zero               {0, 0, 0, 0, 0}
+#define Routing_Node_init_zero                   {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+#define Routing_Neighbour_init_zero              {0, 0, 0, 0, 0, 0, 0}
+#define Routing_Route_init_zero                  {0, 0, 0, 0, 0}
+#define Gateway_Topology_init_zero               {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, Routing_Node_init_zero, {{NULL}, NULL}, {{NULL}, NULL}}
+#define Routing_TrafficRecord_init_zero          {0, 0, 0, 0, 0, 0, 0, 0, 0}
+#define Gateway_Traffic_init_zero                {0, 0, 0, 0, {{NULL}, NULL}}
 #define FlashLogInfo_init_zero                   {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 #define HistoryInfo_init_zero                    {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 #define FlowReading_init_zero                    {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
-#define Status_Message_init_zero                 {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, FlowReading_init_zero, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+#define Status_Message_init_zero                 {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, FlowReading_init_zero, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, Routing_Node_init_zero}
 #define CMD_Message_init_zero                    {0, 0, 0, 0}
 #define Telemetry_init_zero                      {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, FlowReading_init_zero, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, FlashLogInfo_init_zero, false, HistoryInfo_init_zero, 0, 0, 0, 0}
 
 /* Field tags (for use in manual encoding/decoding) */
+#define Gateway_Delivery_node_id_tag             1
+#define Gateway_Delivery_request_id_tag          2
+#define Gateway_Delivery_fingerprint_tag         3
+#define Gateway_Delivery_wire_bytes_tag          4
+#define Gateway_Delivery_phase_tag               5
+#define Routing_Node_role_tag                    1
+#define Routing_Node_parent_tag                  2
+#define Routing_Node_rank_tag                    3
+#define Routing_Node_gateway_tag                 4
+#define Routing_Node_neighbours_tag              5
+#define Routing_Node_children_tag                6
+#define Routing_Node_queue_peak_tag              7
+#define Routing_Node_frames_sent_tag             8
+#define Routing_Node_retries_tag                 9
+#define Routing_Node_transaction_failures_tag    10
+#define Routing_Node_forwarded_tag               11
+#define Routing_Node_dropped_tag                 12
+#define Routing_Node_parent_changes_tag          13
+#define Routing_Node_duplicates_tag              14
 #define Gateway_Status_gateway_id_tag            1
 #define Gateway_Status_uptime_seconds_tag        2
 #define Gateway_Status_heartbeat_sequence_tag    3
@@ -231,11 +341,49 @@ extern "C" {
 #define Gateway_Status_wdt_reset_count_tag       11
 #define Gateway_Status_power_reset_count_tag     12
 #define Gateway_Status_lora_aux_high_tag         13
-#define Gateway_Delivery_node_id_tag             1
-#define Gateway_Delivery_request_id_tag          2
-#define Gateway_Delivery_fingerprint_tag         3
-#define Gateway_Delivery_wire_bytes_tag          4
-#define Gateway_Delivery_phase_tag               5
+#define Gateway_Status_routing_tag               14
+#define Gateway_Status_outbox_pending_tag        15
+#define Gateway_Status_outbox_dropped_tag        16
+#define Routing_Neighbour_address_tag            1
+#define Routing_Neighbour_rank_tag               2
+#define Routing_Neighbour_parent_tag             3
+#define Routing_Neighbour_active_tag             4
+#define Routing_Neighbour_heard_age_seconds_tag  5
+#define Routing_Neighbour_failures_tag           6
+#define Routing_Neighbour_accepting_tag          7
+#define Routing_Route_origin_tag                 1
+#define Routing_Route_next_hop_tag               2
+#define Routing_Route_direct_tag                 3
+#define Routing_Route_sleepy_tag                 4
+#define Routing_Route_expires_in_seconds_tag     5
+#define Gateway_Topology_gateway_id_tag          1
+#define Gateway_Topology_network_id_tag          2
+#define Gateway_Topology_uptime_seconds_tag      3
+#define Gateway_Topology_sequence_tag            4
+#define Gateway_Topology_page_tag                5
+#define Gateway_Topology_pages_tag               6
+#define Gateway_Topology_air_rate_bps_tag        7
+#define Gateway_Topology_hop_limit_tag           8
+#define Gateway_Topology_beacon_interval_seconds_tag 9
+#define Gateway_Topology_queue_depth_tag         10
+#define Gateway_Topology_route_count_tag         11
+#define Gateway_Topology_health_tag              12
+#define Gateway_Topology_neighbours_tag          13
+#define Gateway_Topology_routes_tag              14
+#define Routing_TrafficRecord_age_ms_tag         1
+#define Routing_TrafficRecord_kind_tag           2
+#define Routing_TrafficRecord_type_tag           3
+#define Routing_TrafficRecord_origin_tag         4
+#define Routing_TrafficRecord_sequence_tag       5
+#define Routing_TrafficRecord_peer_tag           6
+#define Routing_TrafficRecord_value_tag          7
+#define Routing_TrafficRecord_reason_tag         8
+#define Routing_TrafficRecord_target_tag         9
+#define Gateway_Traffic_gateway_id_tag           1
+#define Gateway_Traffic_uptime_ms_tag            2
+#define Gateway_Traffic_batch_sequence_tag       3
+#define Gateway_Traffic_lost_records_tag         4
+#define Gateway_Traffic_records_tag              5
 #define FlashLogInfo_state_tag                   1
 #define FlashLogInfo_jedec_id_tag                2
 #define FlashLogInfo_capacity_bytes_tag          3
@@ -319,6 +467,7 @@ extern "C" {
 #define Status_Message_sample_time_valid_tag     38
 #define Status_Message_stored_sample_tag         39
 #define Status_Message_live_fallback_tag         40
+#define Status_Message_routing_tag               41
 #define CMD_Message_node_id_tag                  1
 #define CMD_Message_cmd_id_tag                   2
 #define CMD_Message_cmd_data_tag                 3
@@ -389,9 +538,13 @@ X(a, STATIC,   SINGULAR, BOOL,     has_node_uplink,   9) \
 X(a, STATIC,   SINGULAR, UINT64,   last_node_age_seconds,  10) \
 X(a, STATIC,   SINGULAR, UINT32,   wdt_reset_count,  11) \
 X(a, STATIC,   SINGULAR, UINT32,   power_reset_count,  12) \
-X(a, STATIC,   SINGULAR, BOOL,     lora_aux_high,    13)
+X(a, STATIC,   SINGULAR, BOOL,     lora_aux_high,    13) \
+X(a, STATIC,   OPTIONAL, MESSAGE,  routing,          14) \
+X(a, STATIC,   SINGULAR, UINT32,   outbox_pending,   15) \
+X(a, STATIC,   SINGULAR, UINT32,   outbox_dropped,   16)
 #define Gateway_Status_CALLBACK NULL
 #define Gateway_Status_DEFAULT NULL
+#define Gateway_Status_routing_MSGTYPE Routing_Node
 
 #define Gateway_Delivery_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UINT32,   node_id,           1) \
@@ -401,6 +554,88 @@ X(a, STATIC,   SINGULAR, UINT32,   wire_bytes,        4) \
 X(a, STATIC,   SINGULAR, UINT32,   phase,             5)
 #define Gateway_Delivery_CALLBACK NULL
 #define Gateway_Delivery_DEFAULT NULL
+
+#define Routing_Node_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   role,              1) \
+X(a, STATIC,   SINGULAR, UINT32,   parent,            2) \
+X(a, STATIC,   SINGULAR, UINT32,   rank,              3) \
+X(a, STATIC,   SINGULAR, UINT32,   gateway,           4) \
+X(a, STATIC,   SINGULAR, UINT32,   neighbours,        5) \
+X(a, STATIC,   SINGULAR, UINT32,   children,          6) \
+X(a, STATIC,   SINGULAR, UINT32,   queue_peak,        7) \
+X(a, STATIC,   SINGULAR, UINT32,   frames_sent,       8) \
+X(a, STATIC,   SINGULAR, UINT32,   retries,           9) \
+X(a, STATIC,   SINGULAR, UINT32,   transaction_failures,  10) \
+X(a, STATIC,   SINGULAR, UINT32,   forwarded,        11) \
+X(a, STATIC,   SINGULAR, UINT32,   dropped,          12) \
+X(a, STATIC,   SINGULAR, UINT32,   parent_changes,   13) \
+X(a, STATIC,   SINGULAR, UINT32,   duplicates,       14)
+#define Routing_Node_CALLBACK NULL
+#define Routing_Node_DEFAULT NULL
+
+#define Routing_Neighbour_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   address,           1) \
+X(a, STATIC,   SINGULAR, UINT32,   rank,              2) \
+X(a, STATIC,   SINGULAR, UINT32,   parent,            3) \
+X(a, STATIC,   SINGULAR, BOOL,     active,            4) \
+X(a, STATIC,   SINGULAR, UINT32,   heard_age_seconds,   5) \
+X(a, STATIC,   SINGULAR, UINT32,   failures,          6) \
+X(a, STATIC,   SINGULAR, BOOL,     accepting,         7)
+#define Routing_Neighbour_CALLBACK NULL
+#define Routing_Neighbour_DEFAULT NULL
+
+#define Routing_Route_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   origin,            1) \
+X(a, STATIC,   SINGULAR, UINT32,   next_hop,          2) \
+X(a, STATIC,   SINGULAR, BOOL,     direct,            3) \
+X(a, STATIC,   SINGULAR, BOOL,     sleepy,            4) \
+X(a, STATIC,   SINGULAR, UINT32,   expires_in_seconds,   5)
+#define Routing_Route_CALLBACK NULL
+#define Routing_Route_DEFAULT NULL
+
+#define Gateway_Topology_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   gateway_id,        1) \
+X(a, STATIC,   SINGULAR, UINT32,   network_id,        2) \
+X(a, STATIC,   SINGULAR, UINT64,   uptime_seconds,    3) \
+X(a, STATIC,   SINGULAR, UINT32,   sequence,          4) \
+X(a, STATIC,   SINGULAR, UINT32,   page,              5) \
+X(a, STATIC,   SINGULAR, UINT32,   pages,             6) \
+X(a, STATIC,   SINGULAR, UINT32,   air_rate_bps,      7) \
+X(a, STATIC,   SINGULAR, UINT32,   hop_limit,         8) \
+X(a, STATIC,   SINGULAR, UINT32,   beacon_interval_seconds,   9) \
+X(a, STATIC,   SINGULAR, UINT32,   queue_depth,      10) \
+X(a, STATIC,   SINGULAR, UINT32,   route_count,      11) \
+X(a, STATIC,   OPTIONAL, MESSAGE,  health,           12) \
+X(a, CALLBACK, REPEATED, MESSAGE,  neighbours,       13) \
+X(a, CALLBACK, REPEATED, MESSAGE,  routes,           14)
+#define Gateway_Topology_CALLBACK pb_default_field_callback
+#define Gateway_Topology_DEFAULT NULL
+#define Gateway_Topology_health_MSGTYPE Routing_Node
+#define Gateway_Topology_neighbours_MSGTYPE Routing_Neighbour
+#define Gateway_Topology_routes_MSGTYPE Routing_Route
+
+#define Routing_TrafficRecord_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   age_ms,            1) \
+X(a, STATIC,   SINGULAR, UINT32,   kind,              2) \
+X(a, STATIC,   SINGULAR, UINT32,   type,              3) \
+X(a, STATIC,   SINGULAR, UINT32,   origin,            4) \
+X(a, STATIC,   SINGULAR, UINT32,   sequence,          5) \
+X(a, STATIC,   SINGULAR, UINT32,   peer,              6) \
+X(a, STATIC,   SINGULAR, UINT32,   value,             7) \
+X(a, STATIC,   SINGULAR, UINT32,   reason,            8) \
+X(a, STATIC,   SINGULAR, UINT32,   target,            9)
+#define Routing_TrafficRecord_CALLBACK NULL
+#define Routing_TrafficRecord_DEFAULT NULL
+
+#define Gateway_Traffic_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   gateway_id,        1) \
+X(a, STATIC,   SINGULAR, UINT64,   uptime_ms,         2) \
+X(a, STATIC,   SINGULAR, UINT32,   batch_sequence,    3) \
+X(a, STATIC,   SINGULAR, UINT32,   lost_records,      4) \
+X(a, CALLBACK, REPEATED, MESSAGE,  records,           5)
+#define Gateway_Traffic_CALLBACK pb_default_field_callback
+#define Gateway_Traffic_DEFAULT NULL
+#define Gateway_Traffic_records_MSGTYPE Routing_TrafficRecord
 
 #define FlashLogInfo_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UINT32,   state,             1) \
@@ -497,10 +732,12 @@ X(a, STATIC,   SINGULAR, UINT32,   power_reset_count,  36) \
 X(a, STATIC,   SINGULAR, UINT32,   sample_sequence,  37) \
 X(a, STATIC,   SINGULAR, BOOL,     sample_time_valid,  38) \
 X(a, STATIC,   SINGULAR, BOOL,     stored_sample,    39) \
-X(a, STATIC,   SINGULAR, BOOL,     live_fallback,    40)
+X(a, STATIC,   SINGULAR, BOOL,     live_fallback,    40) \
+X(a, STATIC,   OPTIONAL, MESSAGE,  routing,          41)
 #define Status_Message_CALLBACK NULL
 #define Status_Message_DEFAULT NULL
 #define Status_Message_secondary_flow_meter_MSGTYPE FlowReading
+#define Status_Message_routing_MSGTYPE Routing_Node
 
 #define CMD_Message_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UINT32,   node_id,           1) \
@@ -570,6 +807,12 @@ X(a, STATIC,   SINGULAR, BOOL,     live_fallback,    51)
 
 extern const pb_msgdesc_t Gateway_Status_msg;
 extern const pb_msgdesc_t Gateway_Delivery_msg;
+extern const pb_msgdesc_t Routing_Node_msg;
+extern const pb_msgdesc_t Routing_Neighbour_msg;
+extern const pb_msgdesc_t Routing_Route_msg;
+extern const pb_msgdesc_t Gateway_Topology_msg;
+extern const pb_msgdesc_t Routing_TrafficRecord_msg;
+extern const pb_msgdesc_t Gateway_Traffic_msg;
 extern const pb_msgdesc_t FlashLogInfo_msg;
 extern const pb_msgdesc_t HistoryInfo_msg;
 extern const pb_msgdesc_t FlowReading_msg;
@@ -580,6 +823,12 @@ extern const pb_msgdesc_t Telemetry_msg;
 /* Defines for backwards compatibility with code written before nanopb-0.4.0 */
 #define Gateway_Status_fields &Gateway_Status_msg
 #define Gateway_Delivery_fields &Gateway_Delivery_msg
+#define Routing_Node_fields &Routing_Node_msg
+#define Routing_Neighbour_fields &Routing_Neighbour_msg
+#define Routing_Route_fields &Routing_Route_msg
+#define Gateway_Topology_fields &Gateway_Topology_msg
+#define Routing_TrafficRecord_fields &Routing_TrafficRecord_msg
+#define Gateway_Traffic_fields &Gateway_Traffic_msg
 #define FlashLogInfo_fields &FlashLogInfo_msg
 #define HistoryInfo_fields &HistoryInfo_msg
 #define FlowReading_fields &FlowReading_msg
@@ -588,14 +837,20 @@ extern const pb_msgdesc_t Telemetry_msg;
 #define Telemetry_fields &Telemetry_msg
 
 /* Maximum encoded size of messages (where known) */
+/* Gateway_Topology_size depends on runtime parameters */
+/* Gateway_Traffic_size depends on runtime parameters */
 #define CMD_Message_size                         29
 #define FlashLogInfo_size                        96
 #define FlowReading_size                         91
 #define Gateway_Delivery_size                    33
-#define Gateway_Status_size                      80
+#define Gateway_Status_size                      179
 #define HistoryInfo_size                         56
+#define Routing_Neighbour_size                   34
+#define Routing_Node_size                        84
+#define Routing_Route_size                       22
+#define Routing_TrafficRecord_size               54
 #define SENSOR_PB_H_MAX_SIZE                     Telemetry_size
-#define Status_Message_size                      333
+#define Status_Message_size                      420
 #define Telemetry_size                           546
 
 #ifdef __cplusplus

@@ -3,6 +3,126 @@ syntax = "proto3";
 // Arduino/nanopb wire schema. Field numbers are part of the deployed V1
 // protocol and must never be renumbered or reused.
 
+// Gateway-owned MQTT heartbeat. Routed separately from sensor-node messages.
+// Counters restart at gateway boot. Uptime remains valid without RTC sync.
+message Gateway_Status {
+  uint32 gateway_id = 1;
+  uint64 uptime_seconds = 2;
+  uint32 heartbeat_sequence = 3;
+  uint32 heartbeat_interval_seconds = 4;
+  uint32 uplink_transport = 5; // 1=ESP8266 Wi-Fi, 2=SIM800 cellular.
+  uint32 received_node_frames = 6;
+  uint32 forwarded_node_frames = 7; // Complete local modem write accepted.
+  uint32 forward_failures = 8;
+  bool has_node_uplink = 9;
+  uint64 last_node_age_seconds = 10;
+  uint32 wdt_reset_count = 11;
+  uint32 power_reset_count = 12;
+  bool lora_aux_high = 13; // Pin snapshot, not an RF-link test.
+  Routing_Node routing = 14; // Routed LoRa gateways: the routing engine's health.
+  uint32 outbox_pending = 15; // Flash outbox: uplinks waiting for MQTT (design 5.7).
+  uint32 outbox_dropped = 16; // Flash outbox: unpublished uplinks overwritten since boot.
+}
+
+// Gateway delivery audit and server persistence receipts. Scoped by MQTT topic.
+// phase: 1=queued, 2=radio dispatched, 3=decode failed, 4=queue full,
+// 5=radio failed, 6=server persisted, 7=queue expired, 8=superseded, 9=reply queued.
+message Gateway_Delivery {
+  uint32 node_id = 1;
+  uint32 request_id = 2;
+  fixed64 fingerprint = 3;
+  uint32 wire_bytes = 4;
+  uint32 phase = 5;
+}
+
+// ---- Routed LoRa network, protocol v5 (Documentation/Routing/WIOT_ROUTING_DESIGN.md) ----
+// Addresses are the 10-bit routing addresses (node and gateway IDs 1..1022).
+// rank 255 = no route. Counters restart when the device boots.
+
+// Routing health of one device. Sent in Status_Message.routing by sensor nodes
+// and routers, and in Gateway_Topology.health by the gateway.
+// role: 1=sensor node (leaf), 2=router, 3=gateway.
+message Routing_Node {
+  uint32 role = 1;
+  uint32 parent = 2;
+  uint32 rank = 3;
+  uint32 gateway = 4;
+  uint32 neighbours = 5;            // active neighbours
+  uint32 children = 6;              // direct children heard within the route lifetime
+  uint32 queue_peak = 7;            // highest relay-queue occupancy since boot
+  uint32 frames_sent = 8;
+  uint32 retries = 9;
+  uint32 transaction_failures = 10; // hops given up after every attempt
+  uint32 forwarded = 11;
+  uint32 dropped = 12;              // queue full + no route + hop limit + expired
+  uint32 parent_changes = 13;
+  uint32 duplicates = 14;
+}
+
+// One entry of the gateway's neighbour table.
+message Routing_Neighbour {
+  uint32 address = 1;
+  uint32 rank = 2;
+  uint32 parent = 3;                // the neighbour's own parent (from its beacon)
+  bool active = 4;
+  uint32 heard_age_seconds = 5;     // since any frame from it
+  uint32 failures = 6;              // consecutive failed transactions
+  bool accepting = 7;               // beacon flag: room for children's traffic
+}
+
+// One reverse route: commands for origin leave through next_hop.
+message Routing_Route {
+  uint32 origin = 1;
+  uint32 next_hop = 2;
+  bool direct = 3;                  // origin is a direct neighbour
+  bool sleepy = 4;
+  uint32 expires_in_seconds = 5;
+}
+
+// <prefix>/gateway/<gw>/topology, every APP_ROUTING_TOPOLOGY_SECONDS and after a
+// change. Routes are split over pages so each message fits one encrypted envelope.
+message Gateway_Topology {
+  uint32 gateway_id = 1;
+  uint32 network_id = 2;
+  uint64 uptime_seconds = 3;
+  uint32 sequence = 4;              // same on every page of one snapshot
+  uint32 page = 5;                  // 0-based
+  uint32 pages = 6;
+  uint32 air_rate_bps = 7;
+  uint32 hop_limit = 8;
+  uint32 beacon_interval_seconds = 9;
+  uint32 queue_depth = 10;
+  uint32 route_count = 11;          // routes in the whole snapshot
+  Routing_Node health = 12;         // page 0 only
+  repeated Routing_Neighbour neighbours = 13; // page 0 only
+  repeated Routing_Route routes = 14;
+}
+
+// One radio event at the gateway. kind: 0=frame sent, 6=hop failed, 7=delivered,
+// 8=duplicate, 9=dropped, 16=flood sent, 20=expired (Routing::EventKind).
+// type: Routing::MessageType. value: attempt (sent, failed) or hops left on
+// arrival (delivered). reason: Routing::DropReason.
+message Routing_TrafficRecord {
+  uint32 age_ms = 1;                // before the batch was encoded
+  uint32 kind = 2;
+  uint32 type = 3;
+  uint32 origin = 4;
+  uint32 sequence = 5;
+  uint32 peer = 6;                  // previous hop (received) or next hop (sent)
+  uint32 value = 7;
+  uint32 reason = 8;
+  uint32 target = 9;                // final destination: 0 = server, 1023 = every node
+}
+
+// <prefix>/gateway/<gw>/traffic, batched every few seconds while frames move.
+message Gateway_Traffic {
+  uint32 gateway_id = 1;
+  uint64 uptime_ms = 2;
+  uint32 batch_sequence = 3;
+  uint32 lost_records = 4;          // records overwritten before publishing, since boot
+  repeated Routing_TrafficRecord records = 5;
+}
+
 // Storage state: 0=disabled,1=missing,2=unformatted,3=recovering,4=ready,5=full,6=fault.
 message FlashLogInfo {
   uint32 state = 1;
@@ -110,6 +230,7 @@ message Status_Message {
   bool sample_time_valid = 38;
   bool stored_sample = 39;
   bool live_fallback = 40;
+  Routing_Node routing = 41;               // routed LoRa nodes and routers only
 }
 
 message CMD_Message {

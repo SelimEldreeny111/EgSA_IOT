@@ -545,7 +545,10 @@ constexpr uint32_t kSleepStateMagic = 0x50444E31UL; // "PDN1"
 constexpr uint32_t kBackupMagicRegister = RTC_BKP_DR15;
 constexpr uint32_t kBackupRequestEpochRegister = RTC_BKP_DR16;
 constexpr uint32_t kBackupDeadlineEpochRegister = RTC_BKP_DR17;
-constexpr uint32_t kBackupDurationRegister = RTC_BKP_DR18;
+// DR18 used to hold the duration, which must equal deadline - request: it is now
+// derived, and DR18 belongs to the routed LoRa link (powerManagerRoutingWarmWord).
+// The checksum still covers the derived duration, so records written by older
+// firmware stay valid.
 constexpr uint32_t kBackupChecksumRegister = RTC_BKP_DR19;
 constexpr uint32_t kSleepEntryMinimumLeadSeconds = 2UL;
 constexpr uint32_t kSleepDelayLogPeriodMs = 5000UL;
@@ -658,7 +661,8 @@ PersistentStateStatus loadPersistentSleepState(PersistentSleepState& state)
 
   state.requestEpoch = readBackupRegister(kBackupRequestEpochRegister);
   state.deadlineEpoch = readBackupRegister(kBackupDeadlineEpochRegister);
-  state.durationSeconds = readBackupRegister(kBackupDurationRegister);
+  state.durationSeconds = state.deadlineEpoch > state.requestEpoch
+      ? state.deadlineEpoch - state.requestEpoch : 0U;
   state.checksum = readBackupRegister(kBackupChecksumRegister);
 
   if (state.checksum != calculateSleepStateChecksum(state) ||
@@ -677,7 +681,6 @@ void clearPersistentSleepState()
   writeBackupRegister(kBackupMagicRegister, 0U);
   writeBackupRegister(kBackupRequestEpochRegister, 0U);
   writeBackupRegister(kBackupDeadlineEpochRegister, 0U);
-  writeBackupRegister(kBackupDurationRegister, 0U);
 }
 
 bool storePersistentSleepState(
@@ -699,7 +702,6 @@ bool storePersistentSleepState(
   writeBackupRegister(kBackupMagicRegister, state.magic);
   writeBackupRegister(kBackupRequestEpochRegister, state.requestEpoch);
   writeBackupRegister(kBackupDeadlineEpochRegister, state.deadlineEpoch);
-  writeBackupRegister(kBackupDurationRegister, state.durationSeconds);
   writeBackupRegister(kBackupChecksumRegister, state.checksum);
 
   PersistentSleepState verified = {};
@@ -1001,6 +1003,31 @@ void powerManagerEarlyBoot()
     HAL_RTCEx_BKUPWrite(&handle, RTC_BKP_DR18, 0U);
     g_stalePeriodicRequestCleared = true;
   }
+}
+
+bool powerManagerResumedFromScheduledStandby()
+{
+#if WIOT_POWER_HAS_STANDBY
+  return g_earlyBootEvent == EarlyBootEvent::ScheduledStandbyWake;
+#else
+  return false;
+#endif
+}
+
+uint32_t powerManagerRoutingWarmWord()
+{
+  const BackupDomainAccess access;
+  RTC_HandleTypeDef handle = {};
+  handle.Instance = RTC;
+  return HAL_RTCEx_BKUPRead(&handle, RTC_BKP_DR18);
+}
+
+void powerManagerSetRoutingWarmWord(uint32_t word)
+{
+  const BackupDomainAccess access;
+  RTC_HandleTypeDef handle = {};
+  handle.Instance = RTC;
+  HAL_RTCEx_BKUPWrite(&handle, RTC_BKP_DR18, word);
 }
 
 void initializePowerManagerAfterSetup()

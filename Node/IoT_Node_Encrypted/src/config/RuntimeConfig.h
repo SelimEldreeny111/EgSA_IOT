@@ -33,6 +33,12 @@ struct Settings {
     char apn[64]; // Empty selects the provisioned SIM APN.
     char ssid[33]; // Empty selects the provisioned network.
     char password[65];
+    // Version 2: routed LoRa (design 5.9). Appended, so a version-1 record is a prefix.
+    uint8_t loraRouter;                      // 1 = this LoRa sensor node also forwards (NORMAL power only)
+    uint8_t routingHopLimit;                 // 1..7
+    uint16_t routingBeaconSeconds;           // 10..3600; the same on every device of a site
+    uint16_t routingCommandLifetimeSeconds;  // gateway: 60..65535, outlasts the longest node sleep
+    uint16_t routingTopologySeconds;         // gateway: 60..3600
 };
 
 struct Topics {

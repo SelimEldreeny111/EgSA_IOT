@@ -106,7 +106,13 @@ static void sendLoraCommandReply(const CMD_Message& cmd, bool applied)
     APP_LOG_ERROR("reply_encode_failed request=%lu", static_cast<unsigned long>(cmd.request_id));
     return;
   }
-  const bool sent = sendLoraFrame(LoraPayloadType::SystemTelemetry, AppConfig::kNodeId, payload, length);
+#if APP_LORA_ROUTING
+  // CMD_RESULT: forwarded ahead of routine readings on every hop (design 3.4).
+  constexpr LoraPayloadType kReplyType = LoraPayloadType::CommandResult;
+#else
+  constexpr LoraPayloadType kReplyType = LoraPayloadType::SystemTelemetry;
+#endif
+  const bool sent = sendLoraFrame(kReplyType, AppConfig::kNodeId, payload, length);
   APP_LOG_EVENT("reply_tx request=%lu command=%s(%lu) source=%u bytes=%lu transport=LoRa local_acceptance=%u server_receipt=unconfirmed",
       static_cast<unsigned long>(cmd.request_id), WiotDebug::commandName(cmd.cmd_id),
       static_cast<unsigned long>(cmd.cmd_id), static_cast<unsigned>(AppConfig::kNodeId),
@@ -153,7 +159,14 @@ void pollLoraCommands()
 #endif
     const bool isBroadcastCommand = frame.type == LoraPayloadType::BroadcastCommand;
     const bool isDirectCommand = frame.type == LoraPayloadType::Command;
-    if (frame.sourceNodeId != AppConfig::kGatewayNodeId || (!isBroadcastCommand && !isDirectCommand))
+#if APP_LORA_ROUTING
+    // The routing core delivers only commands for this node or for everyone;
+    // the origin is the gateway's routing address (1..1022).
+    const bool fromGateway = true;
+#else
+    const bool fromGateway = frame.sourceNodeId == AppConfig::kGatewayNodeId;
+#endif
+    if (!fromGateway || (!isBroadcastCommand && !isDirectCommand))
     {
       APP_DEBUG_PRINTLN("Sensor node ignored non-command LoRa frame");
       continue;

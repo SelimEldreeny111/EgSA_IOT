@@ -26,16 +26,23 @@ constexpr bool kSim = APP_HAS_IP_UPLINK;
 enum Field : uint8_t {
     Menu, Node, Company, Region, Sample, Transmit, Power, Sleep, Tuf, Supmea, Hnda,
     Sondas, Ack, Retention, Network, Broker, Port, WifiSsid, WifiPassword,
-    Gateway, GatewayWor, Heartbeat, HeartbeatPeriod, SimApn
+    Gateway, GatewayWor, Heartbeat, HeartbeatPeriod, SimApn,
+    // Routed LoRa (design 5.9), appended so existing option numbers stay the same.
+    Router, HopLimit, BeaconPeriod, CommandLifetime, TopologyPeriod
 };
+constexpr Field kLastField = TopologyPeriod;
+constexpr bool kRouted = APP_LORA_ROUTING && APP_HAS_LORA;
 
 const char* const labels[] = {
     "menu", "Node ID", "Company", "Region", "Sampling interval (s)",
     "Transmission interval (s)", "Power profile", "Timed sleep interval (s)",
     "TUF", "Supmea", "HNDA", "Sondas", "Command ACK", "Flash retention (s)",
     "LoRa network ID", "MQTT broker", "MQTT port", "Wi-Fi SSID", "Wi-Fi password",
-    "Gateway ID", "Wake-on-Radio transmit", "Gateway heartbeat", "Heartbeat interval (s)", "SIM APN"
+    "Gateway ID", "Wake-on-Radio transmit", "Gateway heartbeat", "Heartbeat interval (s)", "SIM APN",
+    "LoRa router (forwards for others)", "Routing hop limit", "Routing beacon interval (s)",
+    "Command lifetime (s)", "Topology report interval (s)"
 };
+static_assert(sizeof(labels) / sizeof(labels[0]) == kLastField + 1U, "one label per field");
 
 Settings draft{};
 Field pending = Menu;
@@ -58,7 +65,11 @@ bool available(Field field)
     case Broker: case Port: return APP_HAS_IP_UPLINK;
     case WifiSsid: case WifiPassword: return kWifi;
     case SimApn: return kSim;
-    case Gateway: case GatewayWor: case Heartbeat: case HeartbeatPeriod: return kGateway;
+    case GatewayWor: return kGateway && !APP_LORA_ROUTING;
+    case Gateway: case Heartbeat: case HeartbeatPeriod: return kGateway;
+    case Router: return kRouted && APP_HAS_SENSORS;
+    case HopLimit: case BeaconPeriod: return kRouted;
+    case CommandLifetime: case TopologyPeriod: return kRouted && kGateway;
     default: return true;
     }
 }
@@ -91,6 +102,11 @@ void showValue(Field field)
     case Heartbeat: if (kGateway) { SerialMon.print(draft.gatewayHeartbeat ? "on" : "off"); } break;
     case HeartbeatPeriod: if (kGateway) { SerialMon.print(draft.heartbeatSeconds); } break;
     case SimApn: if (kSim) { SerialMon.print(draft.apn[0] ? draft.apn : "(firmware APN)"); } break;
+    case Router: if (kRouted) { SerialMon.print(draft.loraRouter ? "on" : "off"); } break;
+    case HopLimit: if (kRouted) { SerialMon.print(draft.routingHopLimit); } break;
+    case BeaconPeriod: if (kRouted) { SerialMon.print(draft.routingBeaconSeconds); } break;
+    case CommandLifetime: if (kRouted) { SerialMon.print(draft.routingCommandLifetimeSeconds); } break;
+    case TopologyPeriod: if (kRouted) { SerialMon.print(draft.routingTopologySeconds); } break;
     default: break;
     }
 }
@@ -101,7 +117,7 @@ void showMenu()
     SerialMon.print("WIOT configuration - ");
     SerialMon.println(APP_ROLE == APP_ROLE_LORA_GATEWAY ? "LoRa gateway" :
         (APP_HAS_LORA ? "LoRa sensor node" : "Direct MQTT sensor node"));
-    for (unsigned number = Node; number <= SimApn; ++number) {
+    for (unsigned number = Node; number <= kLastField; ++number) {
         const auto field = static_cast<Field>(number);
         if (field == WifiPassword || !available(field)) continue;
         SerialMon.print("  "); SerialMon.print(number); SerialMon.print(". ");
@@ -215,6 +231,26 @@ bool edit(Field field, const char* value)
     case WifiPassword:
         if (!kWifi || !readText(draft.password, value)) return false;
         return readText(draft.ssid, proposedSsid);
+    case Router:
+        if (!kRouted || !readNumber(value, 1U, n)) return false;
+        draft.loraRouter = n;
+        return true;
+    case HopLimit:
+        if (!kRouted || !readNumber(value, 7U, n) || n < 1U) return false;
+        draft.routingHopLimit = n;
+        return true;
+    case BeaconPeriod:
+        if (!kRouted || !readNumber(value, 3600U, n) || n < 10U) return false;
+        draft.routingBeaconSeconds = n;
+        return true;
+    case CommandLifetime:
+        if (!kRouted || !readNumber(value, 65535U, n) || n < 60U) return false;
+        draft.routingCommandLifetimeSeconds = n;
+        return true;
+    case TopologyPeriod:
+        if (!kRouted || !readNumber(value, 3600U, n) || n < 60U) return false;
+        draft.routingTopologySeconds = n;
+        return true;
     default: return false;
     }
 }
@@ -238,6 +274,11 @@ void prompt(Field field)
     case WifiPassword: if (kWifi) SerialMon.println(" (blank for open network, input is hidden)"); break;
     case Retention: SerialMon.println(" (0 = manual clear only)"); break;
     case SimApn: if (kSim) SerialMon.println(" (blank selects firmware APN)"); break;
+    case Router: SerialMon.println(" (0 = sensor only, 1 = router; a router runs NORMAL power)"); break;
+    case HopLimit: SerialMon.println(" (1..7, same on every device of the site)"); break;
+    case BeaconPeriod: SerialMon.println(" (10..3600, same on every device of the site)"); break;
+    case CommandLifetime: SerialMon.println(" (60..65535; longer than the longest node sleep)"); break;
+    case TopologyPeriod: SerialMon.println(" (60..3600)"); break;
     default: SerialMon.println(); break;
     }
     SerialMon.println("Send Esc to return to the menu.");
@@ -314,7 +355,7 @@ void line(char* value)
             SerialMon.println("Flash verification failed. Settings were not applied.");
         }
         SerialMon.print("config> ");
-    } else if (readNumber(value, SimApn, number) && number != Menu &&
+    } else if (readNumber(value, kLastField, number) && number != Menu &&
                number != WifiPassword && available(static_cast<Field>(number))) {
         pending = static_cast<Field>(number);
         prompt(pending);

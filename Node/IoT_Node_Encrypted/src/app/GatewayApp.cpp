@@ -7,6 +7,7 @@
 #include "../comm/GatewayDelivery.h"
 #include "../comm/PacketCodec.h"
 #include "../comm/ReplyDiagnostics.h"
+#include "../comm/RoutingReport.h"
 #include "../config/AppConfig.h"
 #include "../config/RuntimeConfig.h"
 #include "../platform/Watchdog.h"
@@ -16,6 +17,14 @@
 #include <stdio.h>
 
 #if APP_ROLE == APP_ROLE_LORA_GATEWAY
+
+#if APP_LORA_ROUTING && APP_ENABLE_SPI_FLASH
+#include "../storage/S25Fl064l.h"
+#include "../storage/UplinkOutbox.h"
+#define WIOT_GATEWAY_OUTBOX 1
+#else
+#define WIOT_GATEWAY_OUTBOX 0
+#endif
 
 extern HardwareSerial SerialMon;
 
@@ -43,7 +52,7 @@ struct Uplink {
   LoraFrame frame;
   uint32_t request, queuedAt, attemptedAt;
   uint64_t fingerprint;
-  bool used, attempted;
+  bool used, attempted, published;
 };
 Uplink g_replies[8] = {};
 Uplink g_statuses[8] = {};
@@ -61,6 +70,22 @@ unsigned g_commandsSinceGrant = 0;
 uint32_t g_lastNodeGrant[kRosterSize] = {};
 bool g_nodeWasGranted[kRosterSize] = {};
 #endif
+
+#if WIOT_GATEWAY_OUTBOX
+// Flash outbox (design 5.7): uplinks received while MQTT is down are stored on the
+// S25FL064L, so the gateway keeps acknowledging the tree instead of pushing back.
+WiotStorage::S25Fl064l g_flashChip(AppConfig::kFlashMosiPin, AppConfig::kFlashMisoPin, AppConfig::kFlashSckPin,
+                                   AppConfig::kFlashCsPin, AppConfig::kFlashSpiHz, AppConfig::kFlashExpectedJedec);
+WiotStorage::UplinkOutbox g_outbox(g_flashChip, 0U, AppConfig::kFlashCapacityBytes);
+bool g_mqttWasReady = false;
+#endif
+
+/** @brief MQTT topic suffix of an uplink type (routed command replies: cmd_result). */
+const char* uplinkSuffix(LoraPayloadType type)
+{
+  return type == LoraPayloadType::StatusTelemetry ? "status"
+      : (type == LoraPayloadType::CommandResult ? "cmd_result" : "data");
+}
 
 /** @brief Log the application reply that the gateway has already decoded. */
 void logNodeReply(const LoraFrame& frame, const Telemetry& reply)
@@ -138,8 +163,19 @@ void serviceGatewayHeartbeat()
   status.lora_aux_high = digitalRead(AppConfig::kLoraAuxPin) == HIGH;
   uint8_t payload[AppConfig::kCodecBufferSize];
   size_t length = 0;
+#if APP_LORA_ROUTING
+  // Routing health, and retained so a restarted server sees the gateway at once.
+  status.has_routing = RoutingReport::fillHealth(status.routing, millis());
+#if WIOT_GATEWAY_OUTBOX
+  status.outbox_pending = g_outbox.pending();
+  status.outbox_dropped = g_outbox.dropped();
+#endif
+  const bool accepted = encodeEncryptedMessage(Gateway_Status_fields, &status,
+      payload, sizeof(payload), length) && publishMqttPayloadRetained(topic, payload, length);
+#else
   const bool accepted = encodeEncryptedMessage(Gateway_Status_fields, &status,
       payload, sizeof(payload), length) && publishMqttPayload(topic, payload, length);
+#endif
   if (accepted)
   {
     published = true;
@@ -189,7 +225,7 @@ void storeUplink(const LoraFrame& frame, Uplink& reservedReply)
         entry = &status;
     }
   }
-  else if (frame.type == LoraPayloadType::SystemTelemetry)
+  else if (frame.type == LoraPayloadType::SystemTelemetry || frame.type == LoraPayloadType::CommandResult)
   {
     Telemetry telemetry = Telemetry_init_zero;
     if (!decodeEncryptedTelemetryPayload(frame.payload, frame.payloadLength, telemetry) ||
@@ -222,6 +258,7 @@ void storeUplink(const LoraFrame& frame, Uplink& reservedReply)
   }
   entry->used = true;
   entry->attempted = false;
+  entry->published = false;
   if (g_radioOwner == frame.sourceNodeId && (!g_radioRequest || g_radioRequest == request))
     g_radioOwner = 0;
   if (request && g_radioProof.request_id == request && g_radioProof.node_id == frame.sourceNodeId) {
@@ -278,11 +315,13 @@ bool serviceOneUplink(bool allowStatus)
   char topic[144];
   next->attempted = true;
   next->attemptedAt = now;
-  if (buildNodeMqttTopic(frame.sourceNodeId,
-      frame.type == LoraPayloadType::StatusTelemetry ? "status" : "data", topic, sizeof(topic)) &&
+  // Routed command replies use the DDS cmd_result topic (design section 8); the
+  // server reads them like /data, where legacy gateways keep publishing replies.
+  if (buildNodeMqttTopic(frame.sourceNodeId, uplinkSuffix(frame.type), topic, sizeof(topic)) &&
       publishMqttPayload(topic, frame.payload, frame.payloadLength))
   {
     ++g_forwardedNodeFrames;
+    next->published = true;
     if (!next->request) next->used = false;
   }
   else {
@@ -292,6 +331,45 @@ bool serviceOneUplink(bool allowStatus)
   }
   return true;
 }
+
+#if WIOT_GATEWAY_OUTBOX
+/** @brief MQTT down: move one received uplink into the flash outbox. @return True if a frame was taken. */
+bool divertToOutbox(LoraFrame& frame)
+{
+  if (!g_outbox.accepting() || !loraInboundPending() || !receiveLoraFrame(frame)) return false;
+  if (frame.type != LoraPayloadType::StatusTelemetry && frame.type != LoraPayloadType::SystemTelemetry &&
+      frame.type != LoraPayloadType::CommandResult) return true;
+  ++g_receivedNodeFrames;
+  g_hasNodeUplink = true;
+  g_lastNodeUptimeMs = g_uptimeMs;
+  if (g_outbox.append(static_cast<uint8_t>(frame.type), frame.sourceNodeId, frame.payload, frame.payloadLength)) {
+    APP_LOG_EVENT("outbox_stored source=%u bytes=%lu pending=%lu", static_cast<unsigned>(frame.sourceNodeId),
+        static_cast<unsigned long>(frame.payloadLength), static_cast<unsigned long>(g_outbox.pending() + 1U));
+  } else {
+    ++g_forwardFailures;
+    APP_LOG_EVENT_WARN("outbox_store_failed source=%u", static_cast<unsigned>(frame.sourceNodeId));
+  }
+  return true;
+}
+
+/** @brief MQTT up: publish the oldest stored uplink. @return True when a publication was attempted. */
+bool serviceOutboxDrain()
+{
+  WiotStorage::OutboxView stored;
+  if (!g_outbox.pending() || g_outbox.busy() || !g_outbox.peek(stored)) return false;
+  char topic[144];
+  if (buildNodeMqttTopic(stored.source, uplinkSuffix(static_cast<LoraPayloadType>(stored.type)), topic, sizeof(topic)) &&
+      publishMqttPayload(topic, stored.payload, stored.length)) {
+    g_outbox.consume(stored.sequence);
+    ++g_forwardedNodeFrames;
+    APP_LOG_INFO("outbox_published source=%u sequence=%lu left=%lu", static_cast<unsigned>(stored.source),
+        static_cast<unsigned long>(stored.sequence), static_cast<unsigned long>(g_outbox.pending() - 1U));
+  } else {
+    ++g_forwardFailures;
+  }
+  return true;
+}
+#endif
 
 bool serviceRadioScheduler()
 {
@@ -308,6 +386,24 @@ bool serviceRadioScheduler()
   }
   if (!loraCanStartTransmission()) return false;
 
+#if APP_LORA_ROUTING
+  if (!command) return false;
+  // The routing core queues the command, finds the reverse path (or floods a
+  // bounded copy) and retries on every hop. The gateway keeps receiving meanwhile.
+  const uint32_t lifetimeMs = static_cast<uint32_t>(
+      WIOT_ACTIVE_VALUE(APP_ROUTING_COMMAND_LIFETIME_SECONDS, routingCommandLifetimeSeconds)) * 1000UL;
+  const uint32_t ageMs = millis() - command->receivedMs;
+  const uint16_t target = command->broadcast ? Routing::kBroadcastAddress
+                                             : static_cast<uint16_t>(command->proof.node_id);
+  const bool queued = sendLoraCommandTo(target, command->payload, command->proof.wire_bytes,
+                                        ageMs < lifetimeMs ? lifetimeMs - ageMs : 1000UL);
+  if (queued && !command->broadcast) g_radioProof = command->proof;
+  APP_LOG_EVENT("route_cmd_queued target=%u request=%lu bytes=%lu result=%u", target,
+      static_cast<unsigned long>(command->proof.request_id),
+      static_cast<unsigned long>(command->proof.wire_bytes), static_cast<unsigned>(queued));
+  completeGatewayCommand(queued ? GatewayDispatched : GatewayRadioFailed);
+  return true;
+#else
 #if APP_LORA_COORDINATED
   if ((!command || g_commandsSinceGrant >= kCommandsPerGrant) && millis() - g_lastGrant >= kGrantSpacingMs)
   {
@@ -353,7 +449,137 @@ bool serviceRadioScheduler()
   }
   completeGatewayCommand(sent ? GatewayDispatched : GatewayRadioFailed);
   return true;
+#endif // APP_LORA_ROUTING
 }
+
+#if APP_LORA_ROUTING
+/** @brief Format a gateway-scoped topic: <prefix>/gateway/<gw>/<suffix>. */
+bool buildGatewayTopic(const char* suffix, char* topic, size_t topicSize)
+{
+  const int written = snprintf(topic, topicSize, "%s/gateway/%u/%s",
+      WIOT_ACTIVE_TOPIC(kMqttCompanyTopicPrefix, prefix),
+      static_cast<unsigned>(WIOT_ACTIVE_VALUE(APP_GATEWAY_ID, gatewayId)), suffix);
+  return written > 0 && static_cast<size_t>(written) < topicSize;
+}
+
+/** @brief A routed uplink may take the slot of a reply the broker already has. */
+Uplink* reclaimPublishedReply()
+{
+  Uplink* oldest = nullptr;
+  for (auto& reply : g_replies)
+    if (reply.used && reply.published && (!oldest || millis() - reply.queuedAt > millis() - oldest->queuedAt))
+      oldest = &reply;
+  if (oldest == nullptr) return nullptr;
+  APP_LOG_EVENT("uplink_slot_reclaimed request=%lu source=%u server_receipt=unconfirmed",
+      static_cast<unsigned long>(oldest->request), static_cast<unsigned>(oldest->frame.sourceNodeId));
+  oldest->used = false;
+  return oldest;
+}
+
+/**
+ * @brief Publish the routing view for the server's Routing tab (design 5.7, 8).
+ *
+ * Traffic batches leave every two seconds while frames move (at once when a
+ * batch is full). A topology snapshot leaves every APP_ROUTING_TOPOLOGY_SECONDS,
+ * and within 30 s of a neighbour or route change, one page per call. Both are
+ * QoS 0 monitoring data: they never delay node uplinks, which are sent first.
+ * @return True when a message was published or attempted in this call.
+ */
+/**
+ * @brief "online" (retained) on <prefix>/gateway/<gw>/presence once per MQTT
+ * connection; the broker publishes the retained Last Will "offline" when the
+ * gateway disappears without a clean disconnect.
+ * @return True when a message was published or attempted in this call.
+ */
+bool serviceGatewayPresence()
+{
+  static uint32_t announcedConnection = 0;
+  static uint32_t lastAttemptMs = 0;
+  static bool attempted = false;
+  const uint32_t connection = mqttConnectionGeneration();
+  if (connection == announcedConnection || (attempted && millis() - lastAttemptMs < kHeartbeatRetryMs)) return false;
+  char topic[160];
+  if (!buildGatewayTopic("presence", topic, sizeof(topic))) return false;
+  attempted = true;
+  lastAttemptMs = millis();
+  static const uint8_t kOnline[] = {'o', 'n', 'l', 'i', 'n', 'e'};
+  if (publishMqttPayloadRetained(topic, kOnline, sizeof(kOnline))) {
+    announcedConnection = connection;
+    attempted = false;
+    APP_LOG_EVENT("gateway_presence online connection=%lu", static_cast<unsigned long>(connection));
+  }
+  return true;
+}
+
+bool serviceRoutingReports()
+{
+  constexpr uint32_t kTrafficSpacingMs = 2000U;
+  constexpr size_t kTrafficFullBatch = 12U;
+  constexpr uint32_t kTopologyChangeSpacingMs = 30000U;
+  static uint32_t lastTrafficMs = 0, trafficSequence = 0;
+  static uint32_t lastTopologyMs = 0, topologySequence = 0, lastSignature = 0;
+  static size_t nextPage = 0, pages = 0;
+  static bool topologyStarted = false;
+  const uint32_t now = millis();
+  uint8_t payload[AppConfig::kCodecBufferSize];
+  size_t length = 0;
+  char topic[160];
+
+  const size_t pending = loraTrafficRecordCount();
+  if (pending && (pending >= kTrafficFullBatch || now - lastTrafficMs >= kTrafficSpacingMs))
+  {
+    lastTrafficMs = now;
+    size_t taken = 0;
+    if (RoutingReport::encodeTrafficBatch(trafficSequence + 1U, g_uptimeMs, now, payload, sizeof(payload), length, taken) &&
+        buildGatewayTopic("traffic", topic, sizeof(topic)) && publishMqttPayload(topic, payload, length))
+    {
+      ++trafficSequence;
+      dropLoraTrafficRecords(taken);
+      APP_LOG_INFO("route_traffic_published batch=%lu records=%lu bytes=%lu",
+          static_cast<unsigned long>(trafficSequence), static_cast<unsigned long>(taken),
+          static_cast<unsigned long>(length));
+    }
+    return true;
+  }
+
+  // Signature of the neighbour and route tables: a change brings the next snapshot forward.
+  const Routing::Engine* engine = loraRoutingEngine();
+  if (engine == nullptr) return false;
+  uint32_t signature = 2166136261UL;
+  for (size_t i = 0; i < Routing::Engine::neighbourCapacity(); ++i)
+  {
+    const Routing::Neighbour& n = engine->neighbour(i);
+    if (!n.used) continue;
+    const uint32_t value = (static_cast<uint32_t>(n.address) << 16) | (static_cast<uint32_t>(n.rank) << 8) |
+                           (n.state == Routing::NeighbourState::Active ? 1U : 0U);
+    signature = (signature ^ value) * 16777619UL;
+  }
+  signature = (signature ^ static_cast<uint32_t>(RoutingReport::liveRouteCount(now))) * 16777619UL;
+
+  if (nextPage >= pages)
+  {
+    const bool periodic = !topologyStarted || now - lastTopologyMs >=
+        static_cast<uint32_t>(WIOT_ACTIVE_VALUE(APP_ROUTING_TOPOLOGY_SECONDS, routingTopologySeconds)) * 1000UL;
+    const bool changed = signature != lastSignature && now - lastTopologyMs >= kTopologyChangeSpacingMs;
+    if (!periodic && !changed) return false;
+    topologyStarted = true;
+    lastTopologyMs = now;
+    lastSignature = signature;
+    ++topologySequence;
+    pages = RoutingReport::topologyPages(RoutingReport::liveRouteCount(now));
+    nextPage = 0;
+  }
+  const size_t page = nextPage++;
+  if (RoutingReport::encodeTopologyPage(page, pages, topologySequence, g_uptimeMs, now, payload, sizeof(payload), length) &&
+      buildGatewayTopic("topology", topic, sizeof(topic)) && publishMqttPayload(topic, payload, length))
+  {
+    APP_LOG_INFO("route_topology_published sequence=%lu page=%lu/%lu bytes=%lu",
+        static_cast<unsigned long>(topologySequence), static_cast<unsigned long>(page + 1U),
+        static_cast<unsigned long>(pages), static_cast<unsigned long>(length));
+  }
+  return true;
+}
+#endif // APP_LORA_ROUTING
 
 }
 
@@ -373,6 +599,12 @@ void gatewaySetup()
 
   initializeLoraLink();
   serviceHardwareWatchdog();
+#if WIOT_GATEWAY_OUTBOX
+  if (g_outbox.begin())
+    APP_LOG_EVENT("gateway_outbox recovering capacity=%lu", static_cast<unsigned long>(g_outbox.capacity()));
+  else
+    APP_LOG_EVENT_WARN("gateway_outbox unavailable: no SPI flash; uplinks wait in RAM while MQTT is down");
+#endif
   initializeMqttTransport();
   serviceHardwareWatchdog();
 #if !defined(USE_ESP8266)
@@ -395,10 +627,26 @@ void gatewayLoop()
   g_previousTickMs = now;
 
   serviceLoraInput();
+#if WIOT_GATEWAY_OUTBOX
+  g_outbox.step();
+#endif
   expireUplinks();
   LoraFrame frame;
-  while (auto* free = freeReplySlot())
+#if WIOT_GATEWAY_OUTBOX
+  const bool toFlash = !g_mqttWasReady && g_outbox.state() == WiotStorage::UplinkOutbox::State::Ready;
+  if (toFlash) divertToOutbox(frame);
+  while (!toFlash)
+#else
+  while (true)
+#endif
   {
+    Uplink* free = freeReplySlot();
+#if APP_LORA_ROUTING
+    // A full reply table must not hold back the whole tree (the routing core
+    // answers QUEUE_FULL while uplinks wait here).
+    if (free == nullptr && loraInboundPending()) free = reclaimPublishedReply();
+#endif
+    if (free == nullptr) break;
     if (!receiveLoraFrame(frame)) break;
     storeUplink(frame, *free);
     serviceHardwareWatchdog();
@@ -416,6 +664,9 @@ void gatewayLoop()
   }
 
   const bool mqttReady = ensureMqttConnection();
+#if WIOT_GATEWAY_OUTBOX
+  g_mqttWasReady = mqttReady;
+#endif
   mqttLoop();
   serviceServerReceipts();
   serviceHardwareWatchdog();
@@ -424,7 +675,15 @@ void gatewayLoop()
   if (mqttReady)
   {
     serviceGatewayDeliveryEvents();
-    if (!serviceOneUplink(!mqttCommandWorkPending()) && !mqttCommandWorkPending() && !isAsyncPublishBusy()) serviceGatewayHeartbeat();
+    if (!serviceOneUplink(!mqttCommandWorkPending()) && !mqttCommandWorkPending() && !isAsyncPublishBusy())
+    {
+#if WIOT_GATEWAY_OUTBOX
+      if (!serviceGatewayPresence() && !serviceOutboxDrain() && !serviceRoutingReports())
+#elif APP_LORA_ROUTING
+      if (!serviceGatewayPresence() && !serviceRoutingReports())
+#endif
+        serviceGatewayHeartbeat();
+    }
   }
   serviceHardwareWatchdog();
   if (!isLoraReceiveTransactionActive()) serviceRadioScheduler();

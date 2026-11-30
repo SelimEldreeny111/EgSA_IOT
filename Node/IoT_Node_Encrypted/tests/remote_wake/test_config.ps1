@@ -6,9 +6,24 @@ $wakeConfigDefaults = @{
     APP_ROLE = '1'; APP_UPLINK = '1'; APP_CONTROLLER_POWER_MODE = '0';
     APP_LORA_POWER_MODE = '0'; APP_WIFI_POWER_MODE = '0'; APP_SIM_POWER_MODE = '0';
     APP_POWER_SLEEP_SECONDS = '30UL'; APP_POWER_COMMAND_WINDOW_MS = '5000UL';
-    APP_REMOTE_WAKE_DEFAULT_SECONDS = '60UL'; APP_REMOTE_WAKE_POLL_INTERVAL_MS = '100UL'
+    APP_REMOTE_WAKE_DEFAULT_SECONDS = '60UL'; APP_REMOTE_WAKE_POLL_INTERVAL_MS = '100UL';
+    # The power-mode matrix below is the legacy single-hop LoRa link. Routed cases set 1.
+    APP_LORA_ROUTING = '0'
 }
 $wakeConfigCases = @(
+    @{Name='routing-leaf'; Modem='USE_SIM800'; Defines=@{APP_LORA_ROUTING='1';APP_UPLINK='2'}; Error=$null},
+    @{Name='routing-router'; Modem='USE_SIM800'; Defines=@{APP_LORA_ROUTING='1';APP_UPLINK='2';APP_LORA_ROUTER='1'}; Error=$null},
+    @{Name='routing-gateway-wifi'; Modem='USE_ESP8266'; Defines=@{APP_LORA_ROUTING='1';APP_ROLE='2'}; Error=$null},
+    @{Name='routing-gateway-sim'; Modem='USE_SIM800'; Defines=@{APP_LORA_ROUTING='1';APP_ROLE='2'}; Error=$null},
+    @{Name='reject-routing-wor'; Modem='USE_SIM800'; Defines=@{APP_LORA_ROUTING='1';APP_UPLINK='2';APP_CONTROLLER_POWER_MODE='3';APP_LORA_POWER_MODE='2'}; Error='run NORMAL or RTC_PERIODIC'},
+    @{Name='routing-rtc-lora'; Modem='USE_SIM800'; Defines=@{APP_LORA_ROUTING='1';APP_UPLINK='2';APP_CONTROLLER_POWER_MODE='1';APP_LORA_POWER_MODE='1'}; Error=$null},
+    @{Name='reject-router-rtc'; Modem='USE_SIM800'; Defines=@{APP_LORA_ROUTING='1';APP_UPLINK='2';APP_LORA_ROUTER='1';APP_CONTROLLER_POWER_MODE='1';APP_LORA_POWER_MODE='1'}; Error='A LoRa router listens all the time'},
+    @{Name='reject-routing-rtc-radio-on'; Modem='USE_SIM800'; Defines=@{APP_LORA_ROUTING='1';APP_UPLINK='2';APP_CONTROLLER_POWER_MODE='1'}; Error='run NORMAL or RTC_PERIODIC'},
+    @{Name='reject-router-direct'; Modem='USE_SIM800'; Defines=@{APP_LORA_ROUTING='1';APP_LORA_ROUTER='1';APP_UPLINK='1'}; Error='APP_LORA_ROUTER needs APP_ROLE_SENSOR_NODE'},
+    @{Name='reject-router-legacy'; Modem='USE_SIM800'; Defines=@{APP_LORA_ROUTER='1';APP_UPLINK='2'}; Error='APP_LORA_ROUTER requires APP_LORA_ROUTING 1'},
+    @{Name='reject-routing-switch'; Modem='USE_SIM800'; Defines=@{APP_LORA_ROUTING='2'}; Error='APP_LORA_ROUTING must be 0 or 1'},
+    @{Name='reject-routing-hop-limit'; Modem='USE_SIM800'; Defines=@{APP_LORA_ROUTING='1';APP_UPLINK='2';APP_ROUTING_HOP_LIMIT='8'}; Error='APP_ROUTING_HOP_LIMIT must'},
+    @{Name='reject-routing-beacon'; Modem='USE_SIM800'; Defines=@{APP_LORA_ROUTING='1';APP_UPLINK='2';APP_ROUTING_BEACON_SECONDS='5UL'}; Error='APP_ROUTING_BEACON_SECONDS must'},
     @{Name='debug-lite'; Modem='USE_ESP8266'; Defines=@{APP_ENABLE_DEBUG='true';APP_DEBUG_LITE='true'}; Error=$null},
     @{Name='debug-full'; Modem='USE_SIM800'; Defines=@{APP_ENABLE_DEBUG='true';APP_DEBUG_LITE='false'}; Error=$null},
     @{Name='debug-lite-master-disabled'; Modem='USE_ESP8266'; Defines=@{APP_ENABLE_DEBUG='false';APP_DEBUG_LITE='true';APP_DEBUG_RAW_FRAMES='true'}; Error=$null},

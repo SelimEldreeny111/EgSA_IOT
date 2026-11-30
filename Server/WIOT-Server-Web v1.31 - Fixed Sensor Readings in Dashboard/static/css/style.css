@@ -986,3 +986,123 @@ html, body {
 .map-node-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
 .map-node-dot.active { background: var(--wiot-success); box-shadow: 0 0 6px var(--wiot-success); }
 .map-node-dot:not(.active) { background: var(--wiot-border); }
+
+/* ===== Routing tab (routed LoRa network). Colours follow the seniors' wiot-v5-flow page. ===== */
+:root {
+    --rt-gw: #86A8F6; --rt-gw-soft: #1A2746;
+    --rt-router: #4FC4B2; --rt-router-soft: #11322E;
+    --rt-sensor: #AAB0C4; --rt-sensor-soft: #252935;
+    --rt-data: #FF8447; --rt-ack: #62C779; --rt-cmd: #BC90F2; --rt-beacon: #72AFE6; --rt-mqtt: #4cc9f0;
+    --rt-bad: #F2666C; --rt-warn: #f5b942; --rt-reboot: #c4a2ff;
+    --rt-line: #3a4670; --rt-grid: rgba(255, 255, 255, 0.035); --rt-ink: #e6edf7; --rt-muted: #98a2c3;
+}
+[data-bs-theme="light"] {
+    --rt-gw: #2451B5; --rt-gw-soft: #E0E8FA;
+    --rt-router: #0B7163; --rt-router-soft: #D5EDE9;
+    --rt-sensor: #5C6377; --rt-sensor-soft: #E7E9EF;
+    --rt-data: #CF4A0C; --rt-ack: #2A8540; --rt-cmd: #7A3DB5; --rt-beacon: #2C6CA6; --rt-mqtt: #067aa3;
+    --rt-bad: #C0262E; --rt-warn: #b7791f; --rt-reboot: #6b46c1;
+    --rt-line: #b8c4d4; --rt-grid: rgba(27, 37, 51, 0.05); --rt-ink: #1b2533; --rt-muted: #667085;
+}
+.rt-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+.rt-kpis .value { font-size: 1.45rem; }
+.rt-map-scroll { overflow: auto; max-height: 72vh; background: var(--wiot-map-bg); border-bottom: 1px solid var(--wiot-border); }
+.rt-map { display: block; width: 100%; max-width: none; height: auto; font-family: inherit; }
+.rt-gridline { fill: none; stroke: var(--rt-grid); stroke-width: 1; }
+.rt-server rect { fill: rgba(76, 201, 240, 0.08); stroke: var(--rt-mqtt); stroke-width: 1.4; }
+.rt-server-title { fill: var(--rt-ink); font-size: 13px; font-weight: 600; }
+.rt-server-sub { fill: var(--rt-muted); font-size: 10.5px; }
+.rt-mqtt-line { fill: none; stroke: var(--rt-mqtt); stroke-width: 1.6; stroke-dasharray: 2 4; opacity: 0.8; }
+.rt-mqtt-line.down { stroke: var(--rt-bad); opacity: 0.6; }
+.rt-divider { stroke: var(--rt-line); stroke-dasharray: 4 6; }
+.rt-row-label { fill: var(--rt-muted); font-size: 11px; }
+.rt-parent { stroke: var(--rt-ink); stroke-width: 1.6; opacity: 0.75; }
+.rt-arrow { fill: var(--rt-ink); opacity: 0.75; }
+.rt-neighbour { stroke: var(--rt-line); stroke-width: 1.2; stroke-dasharray: 5 5; }
+.rt-neighbour.inactive { opacity: 0.4; }
+.rt-node { cursor: pointer; outline: none; }
+.rt-node .rt-shape { stroke-width: 1.6; }
+.rt-node.role-gateway .rt-shape { fill: var(--rt-gw-soft); stroke: var(--rt-gw); stroke-width: 2; }
+.rt-node.role-router .rt-shape { fill: var(--rt-router-soft); stroke: var(--rt-router); }
+.rt-node.role-sensor .rt-shape, .rt-node.role-unknown .rt-shape { fill: var(--rt-sensor-soft); stroke: var(--rt-sensor); }
+.rt-node.role-unknown .rt-shape { stroke-dasharray: 3 3; }
+.rt-node.state-late .rt-shape { stroke: var(--rt-warn); stroke-width: 2.2; }
+.rt-node.state-silent .rt-shape { stroke: var(--rt-bad); stroke-dasharray: 4 3; opacity: 0.75; }
+.rt-node.state-orphaned .rt-shape { stroke: var(--rt-bad); stroke-width: 2.4; }
+.rt-node.state-rebooted .rt-shape { stroke: var(--rt-reboot); stroke-width: 2.2; }
+.rt-node.selected .rt-shape, .rt-node:focus-visible .rt-shape { stroke-width: 3.2; filter: drop-shadow(0 0 6px var(--rt-mqtt)); }
+.rt-label { fill: var(--rt-ink); font-size: 12.5px; font-weight: 600; }
+.rt-sub { fill: var(--rt-muted); font-size: 10px; }
+.rt-node.state-orphaned .rt-sub, .rt-node.state-silent .rt-sub { fill: var(--rt-bad); }
+.rt-dot-label { fill: var(--rt-ink); font-size: 9px; font-weight: 600; pointer-events: none; }
+.rt-pill rect { fill: var(--rt-router-soft); stroke: var(--rt-router); stroke-width: 1; }
+.rt-pill text { fill: var(--rt-ink); font-size: 9.5px; }
+.rt-alarm-dot { fill: var(--rt-bad); stroke: var(--wiot-map-bg); stroke-width: 1.5; }
+.rt-dot { stroke: rgba(0, 0, 0, 0.35); stroke-width: 1; }
+.rt-trail { fill: none; stroke-width: 2.5; stroke-linecap: round; opacity: 0.55; }
+.rt-ring { fill: none; stroke-width: 2; }
+.t-data { fill: var(--rt-data); stroke: var(--rt-data); background: var(--rt-data); color: var(--rt-data); }
+.t-ack { fill: var(--rt-ack); stroke: var(--rt-ack); background: var(--rt-ack); color: var(--rt-ack); }
+.t-cmd { fill: var(--rt-cmd); stroke: var(--rt-cmd); background: var(--rt-cmd); color: var(--rt-cmd); }
+.t-beacon { fill: var(--rt-beacon); stroke: var(--rt-beacon); background: var(--rt-beacon); color: var(--rt-beacon); }
+.t-mqtt { fill: var(--rt-mqtt); stroke: var(--rt-mqtt); background: var(--rt-mqtt); color: var(--rt-mqtt); }
+.rt-trail.t-data, .rt-trail.t-ack, .rt-trail.t-cmd, .rt-trail.t-mqtt, .rt-ring { fill: none; }
+.rt-mark path, .rt-x { fill: none; stroke-width: 2.6; stroke-linecap: round; }
+.rt-mark.bad path, .rt-x.bad { stroke: var(--rt-bad); }
+.rt-mark.muted path { stroke: var(--rt-muted); }
+.rt-mark text { fill: var(--rt-bad); font-size: 10.5px; }
+.rt-mark.muted text { fill: var(--rt-muted); }
+.rt-legend-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 14px; }
+.rt-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; margin: 0; padding: 0; font-size: 0.8rem; color: var(--wiot-muted); }
+.rt-legend li { display: flex; align-items: center; gap: 6px; }
+.rt-legend svg { width: 26px; height: 12px; }
+.rt-sw { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+.rt-sw.state-late { background: transparent; border: 2px solid var(--rt-warn); border-radius: 3px; }
+.rt-sw.state-silent { background: transparent; border: 2px dashed var(--rt-bad); border-radius: 3px; }
+.rt-sw.state-orphaned { background: transparent; border: 2.5px solid var(--rt-bad); border-radius: 3px; }
+.rt-live { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--wiot-muted); }
+.rt-live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--wiot-border); }
+.rt-live.on .rt-live-dot { background: var(--wiot-success); box-shadow: 0 0 6px var(--wiot-success); }
+.rt-speed { width: auto; }
+.rt-replay-bar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--wiot-border); }
+.rt-replay-track { flex: 1; height: 6px; border-radius: 3px; background: var(--wiot-border); overflow: hidden; }
+.rt-replay-progress { height: 100%; width: 0; background: linear-gradient(90deg, var(--wiot-accent), var(--wiot-accent-2)); }
+.rt-insp-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.rt-insp-title { font-size: 1.15rem; font-weight: 700; }
+.rt-insp-title.role-gateway { color: var(--rt-gw); }
+.rt-insp-title.role-router { color: var(--rt-router); }
+.rt-state { font-size: 0.75rem; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--wiot-border); }
+.rt-state.state-ok { color: var(--wiot-success); border-color: var(--wiot-success); }
+.rt-state.state-late { color: var(--rt-warn); border-color: var(--rt-warn); }
+.rt-state.state-silent, .rt-state.state-orphaned { color: var(--rt-bad); border-color: var(--rt-bad); }
+.rt-state.state-rebooted { color: var(--rt-reboot); border-color: var(--rt-reboot); }
+.rt-kv { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px dashed var(--wiot-border); font-size: 0.85rem; }
+.rt-kv span { color: var(--wiot-muted); }
+.rt-kv b { font-weight: 500; text-align: right; }
+.rt-kv.bad b { color: var(--rt-bad); }
+.rt-sect { margin-top: 12px; }
+.rt-sect h6 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--wiot-muted); margin-bottom: 4px; }
+.rt-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rt-link { color: var(--wiot-accent); text-decoration: none; }
+.rt-chips .rt-link { padding: 1px 8px; border: 1px solid var(--wiot-border); border-radius: 10px; font-size: 0.8rem; }
+.rt-frame-table { width: 100%; font-size: 0.82rem; border-collapse: collapse; }
+.rt-frame-table th, .rt-frame-table td { padding: 4px 6px; border-bottom: 1px solid var(--wiot-border); vertical-align: top; }
+.rt-frame-table th { font-weight: 500; color: var(--wiot-muted); width: 38%; }
+.rt-frame-table tr.grp th { color: var(--wiot-text); font-weight: 600; background: rgba(var(--wiot-surface-rgb), 0.6); }
+.rt-scope { display: block; font-size: 0.68rem; color: var(--wiot-muted); opacity: 0.8; }
+.rt-bytes { text-align: right; color: var(--wiot-muted); white-space: nowrap; }
+.rt-frame-sum { margin: 8px 0 0; font-size: 0.82rem; color: var(--wiot-muted); }
+.rt-type { display: inline-block; font-size: 0.72rem; font-weight: 600; padding: 1px 8px; border-radius: 10px;
+           border: 1px solid currentColor; background: transparent !important; }
+.rt-event.bad { color: var(--rt-bad); }
+.rt-event.muted { color: var(--wiot-muted); }
+.rt-row { cursor: pointer; }
+.rt-row.active { background: rgba(76, 201, 240, 0.08); }
+.rt-alarms { max-height: 280px; overflow-y: auto; }
+.rt-alarm { display: grid; grid-template-columns: 1fr auto; width: 100%; text-align: left; gap: 2px 10px; padding: 8px 10px;
+            margin-bottom: 6px; background: rgba(239, 68, 68, 0.07); border: 1px solid rgba(239, 68, 68, 0.35);
+            border-radius: 8px; color: var(--wiot-text); }
+.rt-alarm-kind { font-weight: 600; color: var(--rt-bad); }
+.rt-alarm-node { font-size: 0.8rem; color: var(--wiot-muted); }
+.rt-alarm-detail { grid-column: 1 / -1; font-size: 0.8rem; color: var(--wiot-muted); }
+@media (prefers-reduced-motion: reduce) { .rt-live.on .rt-live-dot { box-shadow: none; } }

@@ -187,6 +187,60 @@ static_assert(APP_ENABLE_COMMAND_ACK_REPLIES == true || APP_ENABLE_COMMAND_ACK_R
 #define APP_LORA_GATEWAY_WOR_TX 1
 #endif
 
+/* ===================== LoRa routing (Documentation/Routing/WIOT_ROUTING_DESIGN.md) =====================
+ * 1: routed tree network, protocol version 5: sensor nodes, routers and gateways,
+ *    beacons, parent choice, an ACK on every hop, reverse paths for commands.
+ * 0: the legacy single-hop "EG" star network. Routed and legacy devices cannot
+ *    share a radio channel. */
+#ifndef APP_LORA_ROUTING
+#define APP_LORA_ROUTING 1
+#endif
+// LoRa sensor node only: 1 = router (senses and forwards). A router listens all
+// the time, so it runs the NORMAL power profile only.
+#ifndef APP_LORA_ROUTER
+#define APP_LORA_ROUTER 0
+#endif
+#if APP_LORA_ROUTING != 0 && APP_LORA_ROUTING != 1
+#error "APP_LORA_ROUTING must be 0 or 1"
+#endif
+#if APP_LORA_ROUTER != 0 && APP_LORA_ROUTER != 1
+#error "APP_LORA_ROUTER must be 0 or 1"
+#endif
+#if APP_LORA_ROUTER && !APP_LORA_ROUTING
+#error "APP_LORA_ROUTER requires APP_LORA_ROUTING 1"
+#endif
+#if APP_LORA_ROUTING
+// A gateway cannot grant turns to nodes two hops away (design D7), and wake-on-
+// radio downlinks from routers are a later phase (D9).
+#undef APP_LORA_COORDINATED
+#define APP_LORA_COORDINATED 0
+#undef APP_LORA_GATEWAY_WOR_TX
+#define APP_LORA_GATEWAY_WOR_TX 0
+#endif
+// Routing parameters (design section 13, D11). Every device of a site uses the same values.
+#ifndef APP_ROUTING_HOP_LIMIT
+#define APP_ROUTING_HOP_LIMIT 6
+#endif
+#ifndef APP_ROUTING_BEACON_SECONDS
+#define APP_ROUTING_BEACON_SECONDS 90UL
+#endif
+// A command not delivered over the radio within this time is dropped on the way.
+// It must outlast the longest sleep of an RTC_PERIODIC node: the command waits in
+// its parent's mailbox until the node's next report (design 5.6).
+#ifndef APP_ROUTING_COMMAND_LIFETIME_SECONDS
+#define APP_ROUTING_COMMAND_LIFETIME_SECONDS 1800UL
+#endif
+// Topology record published by the gateway (MoM "topology" topic).
+#ifndef APP_ROUTING_TOPOLOGY_SECONDS
+#define APP_ROUTING_TOPOLOGY_SECONDS 300UL
+#endif
+#if APP_ROUTING_HOP_LIMIT < 1 || APP_ROUTING_HOP_LIMIT > 7
+#error "APP_ROUTING_HOP_LIMIT must be within 1..7 (3-bit field)"
+#endif
+#if APP_ROUTING_BEACON_SECONDS < 10 || APP_ROUTING_BEACON_SECONDS > 3600
+#error "APP_ROUTING_BEACON_SECONDS must be within 10..3600"
+#endif
+
 // REMOTE_WAKE: true uses independent SRATE/STRAN deadlines while otherwise idle.
 // false preserves the older APP_POWER_SLEEP_SECONDS measurement/report cycle.
 // NORMAL, RTC_PERIODIC, RTC_QUEUED and LORA_WOR are not changed by this switch.
@@ -314,6 +368,10 @@ static_assert(APP_ENABLE_COMMAND_ACK_REPLIES == true || APP_ENABLE_COMMAND_ACK_R
 #error "APP_ROLE must be APP_ROLE_SENSOR_NODE or APP_ROLE_LORA_GATEWAY"
 #endif
 
+#if APP_LORA_ROUTER && !(APP_ROLE == APP_ROLE_SENSOR_NODE && APP_UPLINK == APP_UPLINK_LORA_TO_GATEWAY)
+#error "APP_LORA_ROUTER needs APP_ROLE_SENSOR_NODE with APP_UPLINK_LORA_TO_GATEWAY"
+#endif
+
 #if (APP_CONTROLLER_POWER_MODE != APP_COMPONENT_MODE_NORMAL && \
      APP_CONTROLLER_POWER_MODE != APP_COMPONENT_MODE_POWER_DOWN && \
      APP_CONTROLLER_POWER_MODE != APP_COMPONENT_MODE_REMOTE_WAKE && \
@@ -327,6 +385,15 @@ static_assert(APP_ENABLE_COMMAND_ACK_REPLIES == true || APP_ENABLE_COMMAND_ACK_R
     (APP_SIM_POWER_MODE != APP_COMPONENT_MODE_NORMAL && \
      APP_SIM_POWER_MODE != APP_COMPONENT_MODE_POWER_DOWN)
 #error "Invalid controller or radio power mode"
+#endif
+#if APP_LORA_ROUTING && APP_HAS_LORA && APP_HAS_SENSORS
+#if APP_LORA_ROUTER && \
+    (APP_CONTROLLER_POWER_MODE != APP_COMPONENT_MODE_NORMAL || APP_LORA_POWER_MODE != APP_COMPONENT_MODE_NORMAL)
+#error "A LoRa router listens all the time: it runs the NORMAL power profile only (design D9)"
+#elif !((APP_CONTROLLER_POWER_MODE == APP_COMPONENT_MODE_NORMAL && APP_LORA_POWER_MODE == APP_COMPONENT_MODE_NORMAL) || \
+        (APP_CONTROLLER_POWER_MODE == APP_COMPONENT_MODE_POWER_DOWN && APP_LORA_POWER_MODE == APP_COMPONENT_MODE_POWER_DOWN))
+#error "Routed LoRa sensor nodes run NORMAL or RTC_PERIODIC (controller and LoRa POWER_DOWN) in this release (design D9)"
+#endif
 #endif
 
 #define APP_CONTROLLER_USES_STANDBY \
@@ -443,6 +510,12 @@ static_assert(APP_REMOTE_WAKE_USE_APP_SCHEDULE == true || APP_REMOTE_WAKE_USE_AP
 #endif
 
 #define TINY_GSM_RX_BUFFER 1024
+#if APP_LORA_ROUTING && APP_HAS_LORA && !defined(TINY_GSM_YIELD)
+// TinyGSM waits for modem replies in tight loops. Route them through yield(),
+// which runs the routed LoRa link (RoutedLoraLink.cpp): hops are still
+// acknowledged and forwarded while a publish or reconnect is in progress.
+#define TINY_GSM_YIELD() { yield(); }
+#endif
 #define MQTT_MAX_PACKET_SIZE 1024
 
 namespace AppConfig 
@@ -498,6 +571,8 @@ static_assert(sizeof(APP_MQTT_COMPANY) <= 25 && sizeof(APP_MQTT_REGION) <= 25,
 #endif
 static_assert(MqttTopicRouting::validNodeLiteral(APP_MQTT_STRINGIFY(APP_NODE_ID)),
               "APP_NODE_ID must be decimal 1..65535 without leading zeros or type suffixes");
+static_assert(!APP_LORA_ROUTING || (APP_NODE_ID >= 1 && APP_NODE_ID <= 1022 && APP_GATEWAY_ID >= 1 && APP_GATEWAY_ID <= 1022),
+              "Routing addresses (APP_NODE_ID, APP_GATEWAY_ID) must be 1..1022 (design D4)");
 
 #ifndef APP_SENSOR_ID
 #define APP_SENSOR_ID 1
@@ -756,6 +831,8 @@ constexpr int kFlowAccumulatorEepromAddress = 128;
 constexpr int kWatchdogCounterEepromAddress = 192;
 /** @brief Separate 20-byte power-on/brownout count; after valve record 212..231. */
 constexpr int kPowerCounterEepromAddress = 232;
+// Routing sequence-counter reservations (16 bytes), after the RuntimeConfig record at 256.
+constexpr int kRoutingCounterEepromAddress = 1024;
 static_assert(
     kCalendarFixedUtcOffsetMinutes >= -720 &&
     kCalendarFixedUtcOffsetMinutes <= 840,

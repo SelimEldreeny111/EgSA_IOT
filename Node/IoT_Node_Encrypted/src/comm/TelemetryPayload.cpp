@@ -10,6 +10,7 @@
 #include "../generated/sensor.pb.h"
 #include "PacketCodec.h"
 #include "SensorPayloadMapper.h"
+#include "RoutingReport.h"
 
 #include <Arduino.h>
 
@@ -38,6 +39,10 @@ bool buildEncryptedStatusPayload(uint8_t* payload, size_t payloadCapacity, size_
   status.power_mode = powerManagerMode();
   status.power_state = powerManagerState();
   status.wake_remaining_seconds = powerManagerWakeRemainingSeconds();
+#endif
+#if APP_LORA_ROUTING && APP_HAS_LORA && APP_ROLE == APP_ROLE_SENSOR_NODE
+  // Parent, rank and link counters for the server's Routing tab (design 10.1).
+  status.has_routing = RoutingReport::fillHealth(status.routing, millis());
 #endif
 
   if (!encodeEncryptedMessage(Status_Message_fields, &status, payload, payloadCapacity, payloadLength))

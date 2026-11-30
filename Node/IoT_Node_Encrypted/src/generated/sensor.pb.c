@@ -12,6 +12,24 @@ PB_BIND(Gateway_Status, Gateway_Status, AUTO)
 PB_BIND(Gateway_Delivery, Gateway_Delivery, AUTO)
 
 
+PB_BIND(Routing_Node, Routing_Node, AUTO)
+
+
+PB_BIND(Routing_Neighbour, Routing_Neighbour, AUTO)
+
+
+PB_BIND(Routing_Route, Routing_Route, AUTO)
+
+
+PB_BIND(Gateway_Topology, Gateway_Topology, AUTO)
+
+
+PB_BIND(Routing_TrafficRecord, Routing_TrafficRecord, AUTO)
+
+
+PB_BIND(Gateway_Traffic, Gateway_Traffic, AUTO)
+
+
 PB_BIND(FlashLogInfo, FlashLogInfo, AUTO)
 
 
@@ -21,7 +39,7 @@ PB_BIND(HistoryInfo, HistoryInfo, AUTO)
 PB_BIND(FlowReading, FlowReading, AUTO)
 
 
-PB_BIND(Status_Message, Status_Message, AUTO)
+PB_BIND(Status_Message, Status_Message, 2)
 
 
 PB_BIND(CMD_Message, CMD_Message, AUTO)

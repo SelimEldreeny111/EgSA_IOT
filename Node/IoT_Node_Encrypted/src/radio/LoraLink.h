@@ -19,6 +19,7 @@ enum class LoraPayloadType : uint8_t
   SystemTelemetry = 5,
   WakeProbe = 6,  // Mode-1 preamble/probe wakes a Stop-mode node before CMD
   UplinkGrant = 7,  // two-byte addressed permission for one routine uplink
+  CommandResult = 8, // routed link: a command reply (CMD_RESULT, command priority)
   TransportFragment = 0xF0,
   TransportFragmentAck = 0xF1,
   TransportUplink = 0xF2,  // One complete node Status or Telemetry frame
@@ -31,6 +32,8 @@ struct LoraFrame
   uint16_t sourceNodeId;
   uint8_t payload[AppConfig::kCodecBufferSize];
   size_t payloadLength;
+  uint16_t previousHop; ///< routed link: neighbour that delivered it (gateway metadata)
+  uint8_t hopsUsed;     ///< routed link: radio hops from the origin
 };
 
 /** @brief Initialize module pins, serial settings, and link state. */
@@ -60,5 +63,49 @@ bool receiveLoraFrame(LoraFrame& frame);
 void printLoraFrameSummary(const LoraFrame& frame, const char* prefix);
 /** @brief Print current module/link counters and RSSI diagnostics. */
 void printLoraDiagnostics();
+
+#if APP_LORA_ROUTING
+#include "../routing/RoutingEngine.h"
+
+/** @brief Gateway: send a command to @p target (kBroadcastAddress for all) through the tree. */
+bool sendLoraCommandTo(uint16_t target, const uint8_t* payload, size_t length, uint32_t lifetimeMs);
+/** @brief The routing engine (neighbours, routes, statistics) for topology reports. */
+const Routing::Engine* loraRoutingEngine();
+/** @brief Configured LoRa air data rate in bit/s (AS32_AIR_RATE_CODE). */
+uint32_t loraAirRateBps();
+
+/** @brief One radio event for the server's Routing tab (gateway traffic topic). */
+struct LoraTrafficRecord
+{
+  uint32_t atMs;
+  uint8_t kind;      ///< Routing::EventKind
+  uint8_t type;      ///< Routing::MessageType
+  uint16_t origin;
+  uint16_t sequence;
+  uint16_t peer;     ///< previous or next hop
+  uint8_t value;     ///< hop count, attempt or ACK status
+  uint8_t reason;    ///< Routing::DropReason
+  uint16_t target;   ///< final destination: 0 = server (uplinks), 1023 = every node
+};
+/** @brief A complete delivered message waits for receiveLoraFrame(). */
+bool loraInboundPending();
+/** @brief Gateway: unpublished traffic records, oldest first. */
+size_t loraTrafficRecordCount();
+/** @brief Gateway: copy unpublished record @p index (0 = oldest). */
+bool peekLoraTrafficRecord(size_t index, LoraTrafficRecord& record);
+/** @brief Gateway: discard the @p count oldest records after they were published. */
+void dropLoraTrafficRecords(size_t count);
+/** @brief Gateway: records overwritten before they were published, since boot. */
+uint32_t loraTrafficRecordsLost();
+
+/**
+ * @brief Keep the routed link running from any wait.
+ *
+ * Reads the radio UART, acknowledges and forwards frames and runs the routing
+ * timers. Routed builds call it from yield(), so delay() and the modem and MQTT
+ * libraries keep the network moving while they wait. Safe to call at any time.
+ */
+void serviceLoraBackground();
+#endif
 
 #endif

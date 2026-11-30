@@ -2,8 +2,15 @@
 import re
 
 DEFAULT_REGION = 'Region_1'
+# Gateway-scoped topics of the routed LoRa network (WIOT_ROUTING_DESIGN.md section 8).
+# The cmd/+ subscription is the server's own echo of routed commands (message history).
+# presence is plain text ("online" retained, Last Will "offline"), not an encrypted frame.
+GATEWAY_SUBSCRIPTIONS = ['wiot/+/+/gateway/+/topology', 'wiot/+/+/gateway/+/traffic',
+                         'wiot/+/+/gateway/+/status', 'wiot/+/+/gateway/+/cmd/+',
+                         'wiot/+/+/gateway/+/presence']
+# cmd_result: command replies of routed nodes (DDS Table 6), read like /data.
 SUBSCRIPTIONS = ['wiot/+/+/+/data', 'wiot/+/+/+/status',
-                 'wiot/+/+/+/cmd', 'wiot/+/+/broadcast']
+                 'wiot/+/+/+/cmd', 'wiot/+/+/broadcast', 'wiot/+/+/+/cmd_result'] + GATEWAY_SUBSCRIPTIONS
 
 
 def region_id(value):
@@ -16,6 +23,13 @@ def command_topic(company, region, node_id, broadcast=False):
     from input_validation import company_id, integer
     prefix = f'wiot/{company_id(company)}/{region_id(region)}'
     return prefix + ('/broadcast' if broadcast else '/' + str(integer(node_id, 1, 65535, 'Node ID')) + '/cmd')
+
+
+def gateway_command_topic(company, region, gateway, node=0, broadcast=False):
+    """Routed LoRa site: a command for one node through one gateway, or for its whole tree."""
+    from input_validation import company_id, integer
+    prefix = f'wiot/{company_id(company)}/{region_id(region)}/gateway/{integer(gateway, 1, 1022, "Gateway ID")}'
+    return prefix + ('/broadcast' if broadcast else '/cmd/' + str(integer(node, 1, 1022, 'Node ID')))
 
 
 def migrate_region_storage(db):

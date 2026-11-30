@@ -27,7 +27,14 @@ class RegionContractTests(unittest.TestCase):
         self.assertEqual(command_topic('Company_1', 'Region_2', 3), 'wiot/Company_1/Region_2/3/cmd')
         self.assertEqual(command_topic('Company_1', 'Region_2', 0, True), 'wiot/Company_1/Region_2/broadcast')
         self.assertEqual(SUBSCRIPTIONS, ['wiot/+/+/+/data', 'wiot/+/+/+/status',
-                                        'wiot/+/+/+/cmd', 'wiot/+/+/broadcast'])
+                                        'wiot/+/+/+/cmd', 'wiot/+/+/broadcast',
+                                        # Routed LoRa (WIOT_ROUTING_DESIGN.md section 8)
+                                        'wiot/+/+/+/cmd_result',
+                                        'wiot/+/+/gateway/+/topology', 'wiot/+/+/gateway/+/traffic',
+                                        'wiot/+/+/gateway/+/status', 'wiot/+/+/gateway/+/cmd/+',
+                                        'wiot/+/+/gateway/+/presence'])
+        self.assertEqual(parse_topic('wiot/Company_1/Region_1/3/cmd_result'),
+                         ('Company_1', 'Region_1', 3, 'telemetry'))
 
     def test_reject_aliases_and_wildcards(self):
         for topic in ('EgSA/Company_1/3/Status', 'wiot/Company_1/3/status',

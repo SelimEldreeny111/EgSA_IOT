@@ -134,6 +134,7 @@ async function handleRegionChange() {
     initNodeSelectors(); refreshNodeSelectors(); renderLiveNode(); renderGraphNode();
     refreshMap(); renderThresholdTable(); renderLocationTable(); searchTabular();
     refreshCommandTimeline();
+    if (typeof refreshRoutingView === 'function') refreshRoutingView();
 }
 
 function getAllowedNodeIds() {
@@ -563,6 +564,7 @@ async function handleCompanyChange() {
     renderLocationTable();
     searchTabular();
     updateFleetSummary();
+    if (typeof refreshRoutingView === 'function') refreshRoutingView();
 }
 
 /**

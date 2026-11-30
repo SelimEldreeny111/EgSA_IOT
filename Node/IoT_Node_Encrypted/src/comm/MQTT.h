@@ -61,6 +61,8 @@ bool checkNetworkStatus();
 void publishTelemetry();
 /** @brief Publish a pre-encoded frame to a specific topic. @param topic Destination MQTT topic. @param payload Encrypted payload bytes. @param payloadLength Number of bytes to publish. @return True only after a full local driver write; server receipt is not confirmed. */
 bool publishMqttPayload(const char* topic, const uint8_t* payload, size_t payloadLength);
+/** @brief As publishMqttPayload, with the MQTT retain flag (gateway heartbeat and presence). */
+bool publishMqttPayloadRetained(const char* topic, const uint8_t* payload, size_t payloadLength);
 /** @brief Process a received MQTT command frame. @param topic Subscribed topic carrying the frame. @param payload MQTT payload bytes. @param length Payload length in bytes. */
 void mqttCallback(char* topic, byte* payload, unsigned int length);
 

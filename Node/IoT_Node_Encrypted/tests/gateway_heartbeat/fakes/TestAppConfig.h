@@ -55,5 +55,6 @@ bool mqttCommandWorkPending();
 bool isAsyncPublishBusy();
 uint32_t mqttConnectionGeneration();
 bool publishMqttPayload(const char*, const uint8_t*, size_t);
+bool publishMqttPayloadRetained(const char*, const uint8_t*, size_t);
 bool encodeEncryptedMessage(const pb_msgdesc_t*, const void*, uint8_t*, size_t, size_t&);
 bool decodeEncryptedTelemetryPayload(const uint8_t*, size_t, Telemetry&);

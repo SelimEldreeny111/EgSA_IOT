@@ -34,6 +34,12 @@ public:
         const uint8_t header=0x30;
         return client_->write(&header,1)==1 && client_->write(payload,size)==size;
     }
+    // Same overload as PubSubClient: the retain flag (gateway heartbeat and presence).
+    bool publish(const char* topic,const uint8_t* payload,size_t size,bool retained) {
+        attemptedRetained.push_back(retained);
+        return publish(topic,payload,size);
+    }
+    std::vector<bool> attemptedRetained;
     struct Incoming { std::string topic; std::vector<uint8_t> payload; };
     std::deque<Incoming> incoming;
     std::vector<std::string> attemptedTopics;

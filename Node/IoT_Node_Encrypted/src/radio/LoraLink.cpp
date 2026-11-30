@@ -19,6 +19,10 @@ void serviceGatewayModemRxDuringRadio();
 #error "LoRa requires 269-byte-or-larger UART rings. Keep IoT_Node_Encrypted/build_opt.h with the sketch."
 #endif
 
+// The legacy single-hop "EG" link. With APP_LORA_ROUTING 1 the same API is
+// implemented by RoutedLoraLink.cpp on the routing core.
+#if !APP_LORA_ROUTING
+
 extern HardwareSerial SerialMon;
 extern HardwareSerial SerialLoRa;
 
@@ -1790,3 +1794,5 @@ void printLoraFrameSummary(const LoraFrame& frame, const char* prefix)
       prefix, frame.sourceNodeId, WiotDebug::frameName(static_cast<uint8_t>(frame.type)),
       static_cast<unsigned>(frame.type), static_cast<unsigned long>(frame.payloadLength));
 }
+
+#endif // !APP_LORA_ROUTING
