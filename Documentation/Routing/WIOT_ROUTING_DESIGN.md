@@ -110,6 +110,7 @@ Mapping from today's frame types: StatusTelemetry → STATUS, SystemTelemetry �
 * Network ID: 1 byte per site/region, replacing today's 2-byte `0x4547` (decision D5).
 * A message is identified by **(network, origin, sequence, type, fragment index)**. The immediate source changes every hop; origin and sequence never change, including on retry or when another neighbour is tried (DDS: "always preserve the original message and origin sequence number end-to-end").
 * Sequence counters survive reboots: the next value is reserved in blocks of 100 in the EEPROM image before use (review fix, flow scenario 9). After a reset, the node jumps to the next block, so neighbours never discard its beacons or data as old. DATA and beacon counters are separate (DDS).
+  * The jump skips one whole block past the reservation (30 Nov 2026): the last value used before the reset can be just below the reserved end, so continuing at the end could look like a gap of 1–100. With the skip a reboot is always 101–200 ahead, which the server counts as a reboot jump (gaps of 100 or less are lost messages, 8 and 10.3). Found while writing the bench plan: before the fix one router and one leaf reboot made the Routing tab show 28 % delivery for 100 % delivered. A Standby wake of a sleeping node (5.6) continues its counter and does not jump.
 * Commands keep today's `request_id` as the unique command ID. A retried or re-routed command keeps it, and the node's existing replay cache prevents a second execution.
 
 ## 5. Routing behaviour

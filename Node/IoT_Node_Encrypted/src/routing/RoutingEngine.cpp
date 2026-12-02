@@ -146,8 +146,14 @@ void Engine::start(uint32_t nowMs, const WarmState* warm)
             reservedEnd_[1] = end;
             continue;
         }
-        counter_[space] = end;
-        reservedEnd_[space] = end + counterBlock(space);
+        // Cold start. The last value sent before the reset lies somewhere in the
+        // block that ends at `end`, possibly just below it, so continuing at `end`
+        // could look like a small gap. Skip one whole block instead: a reboot then
+        // always jumps more than one block ahead (101..200 with the default data
+        // block), which the server counts as a reboot, never as lost messages
+        // (design 5.1, 5.8). A blank image (0) has no history and starts at 0.
+        counter_[space] = end != 0U ? end + counterBlock(space) : 0U;
+        reservedEnd_[space] = counter_[space] + counterBlock(space);
         (void)host_.saveCounterReservation(space, reservedEnd_[space]);
     }
     txBusyUntilMs_ = nowMs;

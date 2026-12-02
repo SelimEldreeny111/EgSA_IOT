@@ -1,6 +1,6 @@
 # WIOT LoRa routing: bench test plan
 
-Revision 1, 30 November 2026. This plan covers the first hardware run of the routed Arduino firmware and the v1.31 server in the Routing Project (`IOT/Routing Project`, branch `routing`). Until now everything was checked on the host only: unit tests, the network simulator (63 scenario checks under 300 seeds) and the scale report. The CubeIDE firmware has no routing yet and is not part of this plan.
+Revision 1, 30 November 2026. This plan covers the first hardware run of the routed Arduino firmware and the v1.31 server in the Routing Project (`IOT/Routing Project`, branch `routing`). Until now everything was checked on the host only: unit tests, the network simulator (64 scenario checks under 300 seeds) and the scale report. The CubeIDE firmware has no routing yet and is not part of this plan.
 
 The design is in [WIOT_ROUTING_DESIGN.md](WIOT_ROUTING_DESIGN.md). Section numbers in brackets, such as (5.6), point to it. Flow scenario numbers (FS1–FS10) are the ten seniors' scenarios of design section 11.
 
@@ -10,7 +10,7 @@ The design is in [WIOT_ROUTING_DESIGN.md](WIOT_ROUTING_DESIGN.md). Section numbe
 2. **Set the clock (STIME) before any sleep test.** A node with an untrusted RTC refuses to sleep and logs `Power: sleep rejected because RTC time is invalid`.
 3. **Report periods of minutes, not seconds.** The bench default transmission period is 15 s, which a routed network cannot carry (6.2). Use 60 s on the bench (the D13 bench demo), 300 s or more in the soak.
 4. **Unique addresses.** Node IDs and gateway IDs share one address space, 1–1022. Two devices with the same address corrupt each other's routes.
-5. **Known server issue (found while writing this plan).** After a cold reboot a node's sequence number jumps forward by 1–100, to the end of the block it had reserved (flow scenario 9 fix). The server's Routing store counts any gap of 100 or less as lost messages (`routing_store.py`, `SEQUENCE_JUMP`). So each node reboot can show up to 99 false losses in the delivery ratio. Until this is fixed, read the delivery ratio around reboots from the server's stored readings instead (B7, B11).
+5. **Flash every device with the reboot-jump fix (30 Nov 2026).** After a cold reboot a node's sequence number now jumps 101–200 ahead, which the server counts as a reboot jump. Older routed builds jumped only 1–100, and the server counted that as up to 99 lost messages per reboot (design section 4). B7.4 checks it.
 6. **1 W modules.** The AS32-TTL-1W-C draws several hundred mA while sending at full power. Size the supplies for it. Never power a module without an antenna or a 50 Ω load.
 
 ## 1. Bench network
@@ -230,10 +230,10 @@ S3 in RTC_PERIODIC, sleep 300 s, parent R1, R2 reachable. Do B0.5 (STIME) first.
 
 | ID | Procedure | Expected | Pass |
 |---|---|---|---|
-| B7.1 | **Router reboot:** RESET on R1 with S1 and S2 behind it. | children switch to R2 or wait; R1 rejoins; R1's sequence jumps forward (never reused), so its new messages are not taken for duplicates | no reading lost; R1 back in the tree within 3 min; tab shows R1 "rebooted" for 1 h |
+| B7.1 | **Router reboot:** RESET on R1 with S1 and S2 behind it. | children switch to R2 or wait; R1 rejoins; R1's sequence jumps 101–200 ahead (never reused), so its new messages are not taken for duplicates | no reading lost; R1 back in the tree within 3 min; tab shows R1 "rebooted" for 1 h |
 | B7.2 | **Site power cut:** all devices on one switched strip; off 30 s, on. | gateways start beaconing at random points (no common start); the tree re-forms | all nodes back within 5 min; no retry storm (retries per message ≤ 2 in the first 10 min) |
 | B7.3 | **Gateway reboot:** RESET on G1 and send a command right after it reconnects. | the gateway lost its reverse routes, so the command is flooded (`route_flood` on the routers) | command delivered |
-| B7.4 | Check the delivery ratio after B7.1–B7.3 against the server's stored readings. | known issue (section 0, item 5): each reboot can add up to 99 false "missing" messages to the tab's delivery ratio | record the tab value and the true value |
+| B7.4 | Check the delivery ratio after B7.1–B7.3 against the server's stored readings. | each reboot is counted once under "reboot jumps" in the inspector, not as missing messages (section 0, item 5) | the tab's delivery ratio equals the true value; reboot jumps = number of resets |
 
 ### B8 — MQTT outage and the flash outbox (5.7)
 
@@ -267,7 +267,7 @@ G1 with the S25FL064L, S1, S2 and R1 reporting every 60 s through G1. At boot G1
 | B10.3 | Inspector on S1, R1 and G1: counters, parent history, alarms. On G1: presence, flash outbox lines. | values match `route_stats` and the heartbeat |
 | B10.4 | Alarms: `gateway_offline` (B5.4, B8.1), `silent` (a node off for 30 min), `orphaned` (a node with no parent), `low_battery` if voltage is reported. | raised and cleared as the condition starts and ends |
 | B10.5 | Replay of the last hour. | the B5.2 parent change shows in the replay |
-| B10.6 | KPIs: nodes online, average hops, delivery ratio, hop failures, drops, router queue peak. | plausible against the logs (allow for section 0, item 5) |
+| B10.6 | KPIs: nodes online, average hops, delivery ratio, hop failures, drops, router queue peak. | match the logs |
 
 ### B11 — 24-hour soak
 

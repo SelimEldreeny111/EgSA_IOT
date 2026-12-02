@@ -336,10 +336,27 @@ void s09RouterReboot()
     build(net, 909);
     formTree(net);
     net.trace = g_verbose;
+    // R3's own sequence numbers as delivered at either gateway (the server's view).
+    auto lastOwnSequence = [&net]() {
+        int last = -1;
+        for (uint16_t gw : {GW1, GW2})
+            for (const auto& d : net.node(gw).deliveredHere)
+                if (d.first == R3) last = d.second;
+        return last;
+    };
+    net.report(R3, MessageType::Status, 65);
+    net.run(20000U);
+    const int before = lastOwnSequence();
     net.powerOff(R3);
     net.run(10000U);
-    net.powerOn(R3); // same EEPROM image: the counter jumps to the next reserved block
+    net.powerOn(R3); // same EEPROM image: the counter skips past the reserved block
     net.run(5U * 60000U);
+    net.report(R3, MessageType::Status, 65);
+    net.run(20000U);
+    const int after = lastOwnSequence();
+    check(before >= 0 && after - before > 100 && after - before <= 200,
+          "R3's own readings jump more than one block after the reboot (server: reboot, not 99 lost)",
+          str(static_cast<uint32_t>(before)) + " -> " + str(static_cast<uint32_t>(after)));
     check(net.count(N3, EventKind::BeaconDiscarded) == 0 && net.count(GW2, EventKind::BeaconDiscarded) == 0,
           "neighbours accept R3's beacons at once (sequence jumped ahead, nothing discarded)");
     check(net.parentOf(N3) == R3 && net.parentOf(N4) == R3, "N3 and N4 stay under R3");

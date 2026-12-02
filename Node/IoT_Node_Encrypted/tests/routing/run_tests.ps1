@@ -65,7 +65,7 @@ try {
         if ($LASTEXITCODE -ne 0) { $failedSeeds += $seed; $result | Where-Object { $_ -match '^FAIL' } | ForEach-Object { Write-Host "seed $seed $_" } }
     }
     if ($failedSeeds.Count) { throw "Scenario tests failed for seeds: $($failedSeeds -join ', ')" }
-    Write-Host "PASS ten flow scenarios, downlink and sleeping-node scenarios (63 checks) under $Seeds random seeds"
+    Write-Host "PASS ten flow scenarios, downlink and sleeping-node scenarios (64 checks) under $Seeds random seeds"
 
     if ($Scale -or $QuickScale) {
         $scaleExe = Build 'scale_report' (@((Join-Path $PSScriptRoot 'scale_report.cpp')) + $core)
