@@ -108,6 +108,9 @@ struct Network {
     uint64_t collisions = 0, halfDuplexLosses = 0, randomLosses = 0, sleepingLosses = 0, framesOnAir = 0;
     uint64_t airtimeMs = 0;
     std::function<bool(size_t from, const uint8_t* frame, size_t length)> dropFilter; ///< fault injection
+    /// Receiver-side filter: true = the radio of node @p to received the frame but its engine never sees it
+    /// (the firmware's bench neighbour filter).
+    std::function<bool(size_t to, const uint8_t* frame, size_t length)> receiveFilter;
     std::vector<std::string> log;
 
     size_t add(uint16_t address, Role role, Routing::Config base)
@@ -337,6 +340,7 @@ struct Network {
                 if (!listening(j)) { ++sleepingLosses; continue; }
                 std::uniform_real_distribution<double> u(0.0, 1.0);
                 if (u(rng) < loss(t.from, j)) { ++randomLosses; continue; }
+                if (receiveFilter && receiveFilter(j, t.bytes.data(), t.bytes.size())) continue;
                 nodes[j]->engine->onFrame(t.bytes.data(), t.bytes.size(), now);
             }
         }

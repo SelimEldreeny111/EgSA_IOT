@@ -5,6 +5,9 @@
 #include "RuntimeConfig.h"
 #include "../platform/Watchdog.h"
 #include <string.h>
+#if APP_ROUTING_BENCH_TOOLS && APP_HAS_LORA
+#include "../radio/LoraLink.h"
+#endif
 
 extern HardwareSerial SerialMon;
 
@@ -307,6 +310,9 @@ bool configWord(const char* value)
 void line(char* value)
 {
     if (!open) {
+#if APP_ROUTING_BENCH_TOOLS && APP_HAS_LORA
+        if (loraBenchCommand(value)) return; // bench neighbour filter, outside the menu
+#endif
         if (!configWord(value)) return;
         draft = RuntimeConfig::active();
         open = true;

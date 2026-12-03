@@ -42,24 +42,76 @@ The minimum for the first runs (B1–B4) is G1, R1, S1 and S2: the D13 bench dem
 
 1 W modules on one table all hear each other. A sensor then picks the gateway as its parent, because the gateway's rank 0 always wins, and no router is used. Ways to force the tree:
 
-* **Distance:** put the sensors in another room or on another floor than the gateway, with the router between. This is the most realistic method.
+* **Bench neighbour filter (recommended for B2–B7):** build every board with `APP_ROUTING_BENCH_TOOLS 1` and set on each board, from its debug console, which neighbours it must not hear (section 2.1). The routing engine then behaves as if those neighbours were out of range, and the topology can be changed without moving boards or reflashing. Set a cut on **both** ends: for G1 – R1 – S1, type `ignore 11` on G1 and `ignore 1` on S1. A cut on one end only is an asymmetric link (useful in B5.1).
+* **Distance:** put the sensors in another room or on another floor than the gateway, with the router between. This is the most realistic method; use it at least for B1.4 and once for B3 to confirm the filter results.
 * **TX power:** set the sensors and the gateway to LOW (OPTION byte `0x43` instead of `0x40`, B0.3) and add distance.
 * **Shielding:** put a sensor in a metal box, or fit a 50 Ω termination instead of its antenna, so that only the nearest router hears it.
 
+The filter works above the radio: a filtered board still receives the bytes, so listen-before-talk still waits for them and frames can still collide as on one table. Collisions are therefore a little worse than with real distance, never better.
+
 Check the result on the Routing tab before each multi-hop test: S1 must show parent R1 and 2 hops.
 
-A test-only build option that makes a device ignore chosen neighbours would make B3 and B5 repeatable on one table. It does not exist yet.
+Filter settings for the bench network of section 1 (each line is typed on the board named first):
+
+| Topology | G1 | G2 | R1 | R2 | S1 | S2 | S3 |
+|---|---|---|---|---|---|---|---|
+| B2: everyone in range | `ignore none` | `ignore none` | `ignore none` | `ignore none` | `ignore none` | `ignore none` | `ignore none` |
+| B3.1/B3.2: sensors behind R1 | `ignore 11 12 13` | `ignore 11 12 13` | `ignore none` | `ignore 11 12 13` | `ignore 1 2 22` | `ignore 1 2 22` | `ignore 1 2 22` |
+| B3.3: chain G1 – R2 – R1 – sensors | `ignore 21 11 12 13` | `ignore 21 22 11 12 13` | `ignore 1 2` | `ignore 2 11 12 13` | `ignore 1 2 22` | `ignore 1 2 22` | `ignore 1 2 22` |
+| B5.2/B6.4: sensors hear R1 and R2 | `ignore 11 12 13` | `ignore 11 12 13` | `ignore none` | `ignore none` | `ignore 1 2` | `ignore 1 2` | `ignore 1 2` |
+| B5.4: R1 hears G1 and G2, sensors behind R1 | `ignore 11 12 13` | `ignore 11 12 13` | `ignore none` | powered off | `ignore 1 2 22` | `ignore 1 2 22` | `ignore 1 2 22` |
+
+Every cut in this table is set on both ends (if A ignores B, B ignores A).
+
+Before a site build, **set `APP_ROUTING_BENCH_TOOLS` back to 0**: a saved list in EEPROM would silently cut links (a build without the option never reads it).
 
 ## 2. Equipment
 
 * 7 WIOT node boards (STM32F401) with AS32-TTL-1W-C modules and 433 MHz antennas, plus 2 for B12. Optional 50 Ω terminations or attenuators.
 * RS485 sensors or the sensor simulators, so the nodes have readings to send.
-* One USB-UART adapter per board for the debug console (PA2/PA3, 115200 8N1). All consoles are captured on **one PC** by a terminal that timestamps every line. Latencies are measured between consoles, so all lines need the same clock.
+* One USB-UART adapter per board for the debug console (PA2/PA3, 115200 8N1). All consoles are captured on **one PC** with `tools/routing_bench/bench_log.py` (section 2.1), which stamps every line with the same clock. Latencies are measured between consoles, so all lines need the same clock.
 * A logic analyser with at least 6 channels (B1).
 * A current meter or power analyser for the sleeping node (B6.6).
 * An S25FL064L on G1's SPI1 (PA4–PA7).
 * A Wi-Fi access point that can be switched off (B8), a bench MQTT broker, and an MQTT client to watch topics (for example `mosquitto_sub -v -t 'wiot/#'`). Payloads are encrypted except gateway presence, so the client shows topics, timing and retained flags.
 * A PC running the Routing Project server against **bench databases, not production data**. The server creates `routing.db` with the first routing message.
+
+### 2.1 Bench tools
+
+**Neighbour filter** (firmware, `APP_ROUTING_BENCH_TOOLS 1` in `AppConfig.h` or as a build flag; bench images only). On the debug console, outside the `config` menu:
+
+| Typed | Effect |
+|---|---|
+| `ignore` | shows the list: `route_bench_filter ignore=1,22 ignored=37 bench_build=1` (`ignored` = frames dropped since the last change) |
+| `ignore 1 22` (or `ignore 1,22`) | replaces the list: up to 8 addresses, 1–1022; saved in EEPROM at once, kept across resets |
+| `ignore none` | empties the list |
+
+Every boot prints the list (`route_bench_filter … bench_build=1`), so a capture always shows how each board was set. A board that ignores neighbours also prints the line when its `ignored` count changes.
+
+**Log capture and analysis** (`tools/routing_bench/bench_log.py`, Python 3 with `pyserial`):
+
+```text
+python tools/routing_bench/bench_log.py capture --port G1=COM7 --port G2=COM8 --port R1=COM5 --port R2=COM9 --port S1=COM6 --port S2=COM10 --port S3=COM11
+```
+
+* Writes `bench_logs/<date>_<time>/combined.log` (every board, one PC clock, millisecond stamps) and one file per board. The folder is ignored by git.
+* Lines typed while it runs go to the boards: `S1 ignore 1 2 22`, `all ignore none`, `S1 config`. `mark R1 power off` writes a note into the log at that moment: mark every manual action (power off, reset, access point off). `quit` stops.
+* A board whose adapter is unplugged is retried every 2 s; its lines continue when it returns.
+* Unattended soak (B11): add `--duration 86400 --quiet`.
+
+```text
+python tools/routing_bench/bench_log.py analyze bench_logs/<date>_<time> --json report.json
+```
+
+The report gives, per test run:
+* boards with role, address, boots, unexpected resets and filter;
+* uplink delivery per node (`status_tx` on the node, the first `route_rx` at any gateway; the last minute counts as in flight) with duplicates;
+* uplink latency by hop count (p50, p95, max);
+* gateway command round trips (`route_cmd_queued` → `reply_rx`) and the commands without a reply;
+* sleeping nodes: warm wakes, cold starts and report time after each wake;
+* parent changes and losses, drops by reason, expiries, failures, flash outbox use, the last `route_stats` of every board, and the marks.
+
+Its latency is measured from the moment the node hands the report to routing until a gateway delivers it. The Wi-Fi and broker delay to the server comes on top (B3.4).
 
 ## 3. Firmware and settings
 
@@ -67,6 +119,7 @@ A test-only build option that makes a device ignore chosen neighbours would make
 
 * Build from the Routing Project, branch `routing`. **Commit the routing work before flashing**, so each result names a commit. Record `git rev-parse --short HEAD` on the results sheet.
 * Keep full debug for the whole bench: `APP_ENABLE_DEBUG true`, `APP_DEBUG_LITE false`. In full debug, nodes print `route_stats` every 5 s and gateways every 5 s with the heartbeat log.
+* Bench images: `APP_ROUTING_BENCH_TOOLS 1` (section 2.1). One image per role serves every board; addresses and filters are set per board from the console.
 * Use the routing defaults unless a test says otherwise:
 
 | Setting | Default | Where |
@@ -137,7 +190,7 @@ MQTT topics (prefix `wiot/<company>/<region>`):
 
 ## 5. Tests
 
-Run them in order: each one assumes the previous ones passed. "Latency" always means between the timestamps of the one-PC capture.
+Run them in order: each one assumes the previous ones passed. Keep `bench_log.py capture` running for every test and `mark` each manual action; the delivery, latency, command, wake and event figures of B2–B11 come from `bench_log.py analyze` on that capture (section 2.1). "Latency" always means between the timestamps of the one-PC capture.
 
 ### B0 — Pre-flight
 

@@ -84,3 +84,6 @@ Users.txt
 /WIOT_STM32CubeIDE/SensorNode2/
 # Dated firmware build snapshots (sketch copies and binaries); kept on disk, not tracked
 /Documentation/FirmwareBuild*/
+
+# Routing bench captures (tools/routing_bench/bench_log.py)
+bench_logs/

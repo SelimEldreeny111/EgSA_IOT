@@ -240,6 +240,17 @@ static_assert(APP_ENABLE_COMMAND_ACK_REPLIES == true || APP_ENABLE_COMMAND_ACK_R
 #if APP_ROUTING_BEACON_SECONDS < 10 || APP_ROUTING_BEACON_SECONDS > 3600
 #error "APP_ROUTING_BEACON_SECONDS must be within 10..3600"
 #endif
+// BENCH BUILDS ONLY (bench test plan 1.1). 1 adds a debug-console neighbour
+// filter: "ignore 1 22" makes this device deaf to neighbours 1 and 22, as if they
+// were out of range, so a multi-hop tree forms with every board on one table.
+// The list is saved in EEPROM and survives resets. Never enable it in an image
+// for a site: a saved list would silently cut radio links.
+#ifndef APP_ROUTING_BENCH_TOOLS
+#define APP_ROUTING_BENCH_TOOLS 0
+#endif
+#if APP_ROUTING_BENCH_TOOLS && !(APP_LORA_ROUTING && APP_ENABLE_SERIAL_CONFIG)
+#error "APP_ROUTING_BENCH_TOOLS needs APP_LORA_ROUTING and APP_ENABLE_SERIAL_CONFIG (its commands use the debug console)"
+#endif
 
 // REMOTE_WAKE: true uses independent SRATE/STRAN deadlines while otherwise idle.
 // false preserves the older APP_POWER_SLEEP_SECONDS measurement/report cycle.
@@ -833,6 +844,8 @@ constexpr int kWatchdogCounterEepromAddress = 192;
 constexpr int kPowerCounterEepromAddress = 232;
 // Routing sequence-counter reservations (16 bytes), after the RuntimeConfig record at 256.
 constexpr int kRoutingCounterEepromAddress = 1024;
+// Bench neighbour filter (28 bytes), read only by APP_ROUTING_BENCH_TOOLS builds.
+constexpr int kRoutingBenchFilterEepromAddress = 1056;
 static_assert(
     kCalendarFixedUtcOffsetMinutes >= -720 &&
     kCalendarFixedUtcOffsetMinutes <= 840,

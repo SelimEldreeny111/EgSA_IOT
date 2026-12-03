@@ -20,6 +20,9 @@
 #include "../platform/Watchdog.h"
 #include "../power/PowerManager.h"
 #include "AS32_Config.h"
+#if APP_ROUTING_BENCH_TOOLS
+#include "../routing/BenchFilter.h"
+#endif
 
 #include <Arduino.h>
 #include <EEPROM.h>
@@ -81,6 +84,52 @@ Routing::FrameParser g_parser;
 uint32_t g_rng = 0;
 Engine* g_engine = nullptr;
 alignas(Engine) uint8_t g_engineStorage[sizeof(Engine)];
+
+#if APP_ROUTING_BENCH_TOOLS
+// Bench neighbour filter (bench test plan 1.1): frames from listed neighbours
+// never reach the engine. Saved in EEPROM after the routing counters.
+Routing::BenchFilter g_benchFilter;
+uint32_t g_benchIgnored = 0;
+static_assert(AppConfig::kRoutingBenchFilterEepromAddress >=
+                  AppConfig::kRoutingCounterEepromAddress + static_cast<int>(sizeof(CounterRecord)),
+              "Bench filter overlaps the routing counters");
+static_assert(AppConfig::kRoutingBenchFilterEepromAddress + Routing::BenchFilter::kRecordLength <= E2END + 1U,
+              "Bench filter exceeds the EEPROM image");
+
+void loadBenchFilter()
+{
+  uint8_t record[Routing::BenchFilter::kRecordLength];
+  eeprom_buffer_fill();
+  for (size_t i = 0; i < sizeof(record); ++i)
+    record[i] = eeprom_buffered_read_byte(AppConfig::kRoutingBenchFilterEepromAddress + i);
+  (void)g_benchFilter.fromRecord(record); // blank or corrupt: empty filter
+}
+
+bool saveBenchFilter()
+{
+  uint8_t record[Routing::BenchFilter::kRecordLength];
+  g_benchFilter.toRecord(record);
+  for (size_t i = 0; i < sizeof(record); ++i)
+    eeprom_buffered_write_byte(AppConfig::kRoutingBenchFilterEepromAddress + i, record[i]);
+  eeprom_buffer_flush();
+  eeprom_buffer_fill();
+  for (size_t i = 0; i < sizeof(record); ++i)
+    if (eeprom_buffered_read_byte(AppConfig::kRoutingBenchFilterEepromAddress + i) != record[i]) return false;
+  return true;
+}
+
+void printBenchFilter(const char* note)
+{
+  char list[Routing::BenchFilter::kMaxEntries * 6U] = {};
+  g_benchFilter.format(list, sizeof(list));
+  SerialMon.print("route_bench_filter ignore=");
+  SerialMon.print(list);
+  SerialMon.print(" ignored=");
+  SerialMon.print(static_cast<unsigned long>(g_benchIgnored));
+  SerialMon.print(' ');
+  SerialMon.println(note);
+}
+#endif
 
 uint32_t fnv(const CounterRecord& r)
 {
@@ -313,8 +362,15 @@ void pump()
   {
     const int value = SerialLoRa.read();
     if (value < 0) break;
-    if (g_parser.push(static_cast<uint8_t>(value), millis()))
-      g_engine->onFrame(g_parser.frame(), g_parser.frameLength(), millis());
+    if (!g_parser.push(static_cast<uint8_t>(value), millis())) continue;
+#if APP_ROUTING_BENCH_TOOLS
+    if (g_benchFilter.ignoresFrame(g_parser.frame(), g_parser.frameLength()))
+    {
+      ++g_benchIgnored; // as if this neighbour were out of range
+      continue;
+    }
+#endif
+    g_engine->onFrame(g_parser.frame(), g_parser.frameLength(), millis());
   }
   g_engine->poll(millis());
   g_lastBackgroundMs = millis();
@@ -343,6 +399,10 @@ void initializeLoraLink()
   delay(100);
   g_parser.reset();
   if (g_engine != nullptr) return; // a radio restart keeps the routing state
+#if APP_ROUTING_BENCH_TOOLS
+  loadBenchFilter();
+  printBenchFilter("bench_build=1");
+#endif
   const Routing::Config config = engineConfig();
   g_engine = new (g_engineStorage) Engine(config, g_host);
   // After a scheduled Standby wake a sleeping node resumes with its parent and
@@ -543,6 +603,44 @@ void printLoraDiagnostics()
       static_cast<unsigned long>(s.dropQueueFull), static_cast<unsigned long>(s.dropNoRoute),
       static_cast<unsigned long>(s.dropExpired), static_cast<unsigned long>(s.parentChanges),
       static_cast<unsigned long>(g_trafficLost));
+#if APP_ROUTING_BENCH_TOOLS
+  static uint32_t s_reportedIgnored = 0;
+  if (g_benchIgnored != s_reportedIgnored)
+  {
+    s_reportedIgnored = g_benchIgnored;
+    printBenchFilter("bench_build=1");
+  }
+#endif
 }
+
+#if APP_ROUTING_BENCH_TOOLS
+bool loraBenchCommand(const char* line)
+{
+  const Routing::BenchFilter before = g_benchFilter;
+  switch (g_benchFilter.command(line))
+  {
+  case Routing::BenchFilter::Command::NotACommand:
+    return false;
+  case Routing::BenchFilter::Command::Shown:
+    printBenchFilter("bench_build=1");
+    return true;
+  case Routing::BenchFilter::Command::Invalid:
+    SerialMon.println("route_bench_filter rejected: use \"ignore\", \"ignore none\" or \"ignore <address> ...\" "
+                      "(addresses 1-1022, up to 8)");
+    return true;
+  case Routing::BenchFilter::Command::Changed:
+    break;
+  }
+  if (!saveBenchFilter())
+  {
+    g_benchFilter = before; // keep RAM and EEPROM in step
+    SerialMon.println("route_bench_filter save_failed: filter unchanged");
+    return true;
+  }
+  g_benchIgnored = 0;
+  printBenchFilter("saved=1");
+  return true;
+}
+#endif
 
 #endif // APP_LORA_ROUTING && APP_HAS_LORA

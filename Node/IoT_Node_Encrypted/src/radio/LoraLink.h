@@ -106,6 +106,14 @@ uint32_t loraTrafficRecordsLost();
  * libraries keep the network moving while they wait. Safe to call at any time.
  */
 void serviceLoraBackground();
+
+#if APP_ROUTING_BENCH_TOOLS
+/**
+ * @brief Bench builds: run a debug-console "ignore" command (neighbour filter,
+ * bench test plan 1.1). @return false when @p line is not such a command.
+ */
+bool loraBenchCommand(const char* line);
+#endif
 #endif
 
 #endif

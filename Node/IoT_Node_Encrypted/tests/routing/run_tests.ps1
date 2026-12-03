@@ -37,6 +37,11 @@ try {
     & $topics
     if ($LASTEXITCODE -ne 0) { throw 'Gateway command topic tests failed' }
 
+    # Bench neighbour filter (APP_ROUTING_BENCH_TOOLS): commands, saved record, simulated one-table bench.
+    $benchFilter = Build 'bench_filter_test' (@((Join-Path $PSScriptRoot 'bench_filter_test.cpp')) + $core)
+    & $benchFilter
+    if ($LASTEXITCODE -ne 0) { throw 'Bench filter tests failed' }
+
     # Gateway routing reports (topology pages, traffic batches, STATUS block) with the real schema.
     $fakes = Join-Path $PSScriptRoot '../gateway_heartbeat/fakes'
     $nanopb = Join-Path $node 'src/third_party/nanopb'
